@@ -212,7 +212,7 @@ from PIL import Image
 import smtplib
 from email.message import EmailMessage
 
-UPLOAD_DIR = "/opt/delofy_ai/uploads/profiles"
+UPLOAD_DIR = os.path.join(UPLOAD_DIR, "profiles")
 os.makedirs(UPLOAD_DIR, exist_ok=True)
 
 @app.post("/me/photo")
