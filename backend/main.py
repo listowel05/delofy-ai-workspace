@@ -504,16 +504,65 @@ async def export_file(request: schemas.ExportRequest):
         print(f"Export error: {e}")
         raise HTTPException(status_code=500, detail=f"Failed to generate file: {str(e)}")
 
-import engine 
 
+# ==========================================
+# PISTON API - FREE SECURE CODE EXECUTION
+# ==========================================
 class PreviewRequest(BaseModel):
     conversation_id: int
 
 @app.post("/preview")
-def preview_code(request: PreviewRequest, current_user: models.User = Depends(get_current_user)):
+async def preview_code(request: PreviewRequest, current_user: models.User = Depends(get_current_user)):
     workspace_dir = os.path.join(agent.SANDBOX_BASE, f"chat_{request.conversation_id}")
-    terminal_output = engine.execute_workspace(workspace_dir)
-    return {"status": "success", "output": terminal_output}
+    
+    if not os.path.exists(workspace_dir):
+        return {"status": "error", "output": "Workspace directory not found."}
+        
+    piston_files = []
+    main_language = "python"
+    main_version = "3.10.0"
+    
+    for filename in os.listdir(workspace_dir):
+        file_path = os.path.join(workspace_dir, filename)
+        if os.path.isfile(file_path):
+            with open(file_path, "r", encoding="utf-8") as f:
+                content = f.read()
+            piston_files.append({"name": filename, "content": content})
+            
+            # Auto-detect primary execution language
+            if filename.endswith(".js") or filename.endswith(".ts"):
+                main_language = "javascript"
+                main_version = "18.15.0"
+            elif filename.endswith(".py"):
+                main_language = "python"
+                main_version = "3.10.0"
+
+    if not piston_files:
+        return {"status": "error", "output": "No executable files found in the sandbox."}
+
+    # Route securely to the official public Piston execution endpoint
+    payload = {
+        "language": main_language,
+        "version": "*", 
+        "files": piston_files
+    }
+    
+    try:
+        async with httpx.AsyncClient(timeout=30.0) as client:
+            response = await client.post("[https://emacsx.com/api/v2/execute](https://emacsx.com/api/v2/execute)", json=payload)
+            if response.status_code == 200:
+                result = response.json()
+                output = result.get("run", {}).get("output", "Execution finished with no output.")
+                
+                if result.get("compile", {}).get("output"):
+                    output = result["compile"]["output"] + "\n" + output
+                    
+                return {"status": "success", "output": output}
+            else:
+                return {"status": "error", "output": f"Piston execution failed: {response.text}"}
+    except Exception as e:
+        return {"status": "error", "output": f"Failed to connect to execution engine: {str(e)}"}
+
 
 class DownloadSandboxRequest(BaseModel):
     conversation_id: int
@@ -1038,7 +1087,7 @@ async def initialize_payment(
                     "callback_url": f"{os.getenv('FRONTEND_URL')}/workspace"
                 }
                 response = await client.post(
-                    "https://api.paystack.co/transaction/initialize",
+                    "[https://api.paystack.co/transaction/initialize](https://api.paystack.co/transaction/initialize)",
                     json=payload,
                     headers={"Authorization": f"Bearer {paystack_key}"}
                 )
@@ -1064,7 +1113,7 @@ async def initialize_payment(
                     }
                 }
                 response = await client.post(
-                    "https://api.flutterwave.com/v3/payments",
+                    "[https://api.flutterwave.com/v3/payments](https://api.flutterwave.com/v3/payments)",
                     json=payload,
                     headers={"Authorization": f"Bearer {flutterwave_key}"}
                 )
@@ -1086,7 +1135,7 @@ async def initialize_payment(
                     "merchant_bears_cost": True
                 }
                 response = await client.post(
-                    "https://api.korapay.com/merchant/api/v1/charges/initialize",
+                    "[https://api.korapay.com/merchant/api/v1/charges/initialize](https://api.korapay.com/merchant/api/v1/charges/initialize)",
                     json=payload,
                     headers={"Authorization": f"Bearer {korapay_key}"}
                 )
@@ -1170,7 +1219,7 @@ import uuid
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 # The callback URL must perfectly match what you register in the Google Cloud Console
-GOOGLE_REDIRECT_URI = f"{os.getenv('BACKEND_URL', 'http://127.0.0.1:8000')}/auth/google/callback"
+GOOGLE_REDIRECT_URI = f"{os.getenv('BACKEND_URL', '[http://127.0.0.1:8000](http://127.0.0.1:8000)')}/auth/google/callback"
 
 @app.get("/auth/google")
 async def login_google():
@@ -1179,7 +1228,7 @@ async def login_google():
         raise HTTPException(status_code=500, detail="Google OAuth not configured in .env")
     
     auth_url = (
-        f"https://accounts.google.com/o/oauth2/v2/auth?"
+        f"[https://accounts.google.com/o/oauth2/v2/auth](https://accounts.google.com/o/oauth2/v2/auth)?"
         f"client_id={GOOGLE_CLIENT_ID}&"
         f"response_type=code&"
         f"redirect_uri={GOOGLE_REDIRECT_URI}&"
@@ -1190,7 +1239,7 @@ async def login_google():
 @app.get("/auth/google/callback")
 async def auth_google_callback(code: str, db: Session = Depends(get_db)):
     """Step 2: Google redirects here with a code. We trade it for the user's data."""
-    token_url = "https://oauth2.googleapis.com/token"
+    token_url = "[https://oauth2.googleapis.com/token](https://oauth2.googleapis.com/token)"
     token_data = {
         "client_id": GOOGLE_CLIENT_ID,
         "client_secret": GOOGLE_CLIENT_SECRET,
@@ -1208,7 +1257,7 @@ async def auth_google_callback(code: str, db: Session = Depends(get_db)):
 
         # Fetch user email and profile picture
         user_info_res = await client.get(
-            "https://www.googleapis.com/oauth2/v3/userinfo",
+            "[https://www.googleapis.com/oauth2/v3/userinfo](https://www.googleapis.com/oauth2/v3/userinfo)",
             headers={"Authorization": f"Bearer {access_token}"}
         )
         user_info = user_info_res.json()

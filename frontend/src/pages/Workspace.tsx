@@ -1268,7 +1268,29 @@ const Workspace: React.FC = () => {
                     <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
                       <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                         <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
-                        <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Pro 6.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><div className="flex items-center gap-1.5"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Pro 6.0</span><span className="px-1 py-0.5 rounded text-[8px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">PRO</span></div>{selectedModel === 'Delofy Pro 6.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
+                        
+                        {/* FIRST FIX IS RIGHT HERE */}
+                        <Menu.Item>{({ active }) => (
+                          <button 
+                            onClick={() => {
+                              if (!isProUser) {
+                                setIsUpgradeModalOpen(true);
+                              } else {
+                                setSelectedModel('Delofy Pro 6.0');
+                              }
+                            }} 
+                            className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}
+                          >
+                            <div className="flex items-center justify-between w-full">
+                              <div className="flex items-center gap-1.5">
+                                <span className="text-xs font-medium text-[var(--text-primary)]">Delofy Pro 6.0</span>
+                                <span className="px-1 py-0.5 rounded text-[8px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">PRO</span>
+                              </div>
+                              {selectedModel === 'Delofy Pro 6.0' && <Sparkles size={12} className="text-blue-500" />}
+                            </div>
+                          </button>
+                        )}</Menu.Item>
+
                       </Menu.Items>
                     </Transition>
                   </Menu>
@@ -1470,7 +1492,29 @@ const Workspace: React.FC = () => {
                             <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
                               <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                                 <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
-                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Pro 6.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><div className="flex items-center gap-1.5"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Pro 6.0</span><span className="px-1 py-0.5 rounded text-[8px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">PRO</span></div>{selectedModel === 'Delofy Pro 6.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
+                                
+                                {/* SECOND FIX IS RIGHT HERE */}
+                                <Menu.Item>{({ active }) => (
+                                  <button 
+                                    onClick={() => {
+                                      if (!isProUser) {
+                                        setIsUpgradeModalOpen(true);
+                                      } else {
+                                        setSelectedModel('Delofy Pro 6.0');
+                                      }
+                                    }} 
+                                    className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}
+                                  >
+                                    <div className="flex items-center justify-between w-full">
+                                      <div className="flex items-center gap-1.5">
+                                        <span className="text-xs font-medium text-[var(--text-primary)]">Delofy Pro 6.0</span>
+                                        <span className="px-1 py-0.5 rounded text-[8px] font-bold bg-blue-500/10 text-blue-600 border border-blue-500/20">PRO</span>
+                                      </div>
+                                      {selectedModel === 'Delofy Pro 6.0' && <Sparkles size={12} className="text-blue-500" />}
+                                    </div>
+                                  </button>
+                                )}</Menu.Item>
+
                               </Menu.Items>
                             </Transition>
                           </Menu>
