@@ -538,174 +538,49 @@ const Workspace: React.FC = () => {
           ? targetBlock
           : [...artifacts].reverse().find(a => (a.filename.split('.').pop() || '').toLowerCase() === 'html');
 
-      const configNames = ['vite.config.js', 'vite.config.ts', 'tailwind.config.js', 'tailwind.config.ts', 'postcss.config.js', 'webpack.config.js', 'package.json', 'tsconfig.json'];
       const reactBlocks = artifacts.filter(a => {
           const ext = (a.filename.split('.').pop() || '').toLowerCase();
-          const name = a.filename.toLowerCase().split('/').pop() || '';
-          if (configNames.includes(name)) return false;
+          const name = a.filename.toLowerCase();
+          if (['vite.config.js', 'vite.config.ts', 'tailwind.config.js', 'postcss.config.js', 'webpack.config.js'].includes(name)) return false;
           return ['jsx', 'tsx'].includes(ext) || (['js', 'ts'].includes(ext) && (a.code.includes('from \'react\'') || a.code.includes('from "react"') || a.code.includes('ReactDOM') || a.code.includes('createRoot')));
       });
 
-      const isBoilerplateHtml = (code: string) =>
-          /<script[^>]+src=/i.test(code) && /id=['"](root|app)['"]/i.test(code);
-
-      if (htmlBlock && (targetExt === 'html' || reactBlocks.length === 0) && !isBoilerplateHtml(htmlBlock.code)) {
+      if (htmlBlock && (!targetBlock || targetExt === 'html') && (reactBlocks.length === 0 || (!htmlBlock.code.includes('src="/src/main') && !htmlBlock.code.includes('src="./src/main')))) {
           let htmlContent = htmlBlock.code;
           if (combinedCss && !htmlContent.includes(combinedCss)) {
-              htmlContent = htmlContent.includes('</head>')
-                  ? htmlContent.replace('</head>', `<style>${combinedCss}</style></head>`)
-                  : `<style>${combinedCss}</style>\n${htmlContent}`;
+              htmlContent = htmlContent.replace('</head>', `<style>${combinedCss}</style></head>`);
           }
           return htmlContent;
       }
 
-      const entryBoilerplateNames = ['main.jsx', 'main.tsx', 'index.jsx', 'index.tsx', 'main.js', 'main.ts', 'index.js', 'index.ts'];
-      const nonEntryReactBlocks = reactBlocks.filter(b => {
-          const baseName = (b.filename.toLowerCase().split('/').pop() || '');
-          const isJustMount = entryBoilerplateNames.includes(baseName) && (b.code.includes('createRoot') || b.code.includes('ReactDOM.render'));
-          return !isJustMount;
-      });
-
-      let blocksToCompile: any[] = [];
-      if (targetBlock && ['jsx', 'tsx', 'js', 'ts'].includes(targetExt) && !configNames.includes(targetBlock.filename.toLowerCase())) {
-          const hasLocalImports = /from\s+['"]\.\.?\/[^'"]+['"]/.test(targetBlock.code);
-          if (!hasLocalImports) {
-              blocksToCompile = [targetBlock];
-          } else {
-              const others = nonEntryReactBlocks.filter(b => b.filename !== targetBlock.filename);
-              blocksToCompile = [...others, targetBlock];
-          }
-      } else if (nonEntryReactBlocks.length > 0) {
-          const lastBlock = nonEntryReactBlocks[nonEntryReactBlocks.length - 1];
-          const hasLocalImports = /from\s+['"]\.\.?\/[^'"]+['"]/.test(lastBlock.code);
-          blocksToCompile = hasLocalImports ? nonEntryReactBlocks : [lastBlock];
-      } else if (reactBlocks.length > 0) {
-          blocksToCompile = [reactBlocks[reactBlocks.length - 1]];
-      }
+      const blocksToCompile = targetBlock && ['jsx', 'tsx'].includes(targetExt) && reactBlocks.length === 0
+          ? [targetBlock]
+          : reactBlocks;
 
       if (blocksToCompile.length === 0 && htmlBlock) {
           return htmlBlock.code;
       }
 
-      const externalImports = new Set<string>();
-
-      const processedBodies = blocksToCompile.map(b => {
+      let detectedMainComponent = 'App';
+      const cleanedScripts = blocksToCompile.map(b => {
           let code = b.code;
+          code = code.replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '');
+          code = code.replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '');
 
-          // Extract and rewrite external npm package imports to esm.sh
-          code = code.replace(/^\s*import\s+([\s\S]*?)\s+from\s+['"]([^'"]+)['"]\s*;?\s*$/gm, (_match: string, specifiers: string, pkg: string) => {
-              const trimmedPkg = pkg.trim();
-              if (trimmedPkg === 'react' || trimmedPkg.startsWith('react/') || trimmedPkg === 'react-dom' || trimmedPkg.startsWith('react-dom/')) {
-                  return '';
-              }
-              if (trimmedPkg.startsWith('.') || trimmedPkg.startsWith('/')) {
-                  return '';
-              }
-              if (trimmedPkg.endsWith('.css') || trimmedPkg.endsWith('.scss') || trimmedPkg.endsWith('.sass')) {
-                  return '';
-              }
-              const cleanSpec = specifiers.replace(/\s+/g, ' ').trim();
-              externalImports.add(`import ${cleanSpec} from 'https://esm.sh/${trimmedPkg}?deps=react@18.2.0,react-dom@18.2.0';`);
-              return '';
-          });
-
-          // Remove side-effect imports (e.g. import './App.css')
-          code = code.replace(/^\s*import\s+['"][^'"]+['"]\s*;?\s*$/gm, '');
-
-          // Capture exported or top-level component names for automatic mounting
           const defaultFuncMatch = code.match(/export\s+default\s+function\s+([A-Z]\w*)/);
           if (defaultFuncMatch) {
-              const compName = defaultFuncMatch[1];
+              detectedMainComponent = defaultFuncMatch[1];
               code = code.replace(/export\s+default\s+function\s+([A-Z]\w*)/, 'function $1');
-              code += `\nwindow.__DelofyMainComponent = ${compName};\n`;
           }
-
-          const defaultClassMatch = code.match(/export\s+default\s+class\s+([A-Z]\w*)/);
-          if (defaultClassMatch) {
-              const compName = defaultClassMatch[1];
-              code = code.replace(/export\s+default\s+class\s+([A-Z]\w*)/, 'class $1');
-              code += `\nwindow.__DelofyMainComponent = ${compName};\n`;
-          }
-
           const defaultIdentMatch = code.match(/export\s+default\s+([A-Z]\w*)\s*;?/);
           if (defaultIdentMatch) {
-              const compName = defaultIdentMatch[1];
-              code = code.replace(/export\s+default\s+([A-Z]\w*)\s*;?/, `window.__DelofyMainComponent = ${compName};`);
+              detectedMainComponent = defaultIdentMatch[1];
+              code = code.replace(/export\s+default\s+([A-Z]\w*)\s*;?/, '');
           }
-
-          code = code.replace(/export\s+default\s+/g, 'window.__DelofyMainComponent = ');
-
-          const namedFuncMatches = [...code.matchAll(/export\s+function\s+([A-Z]\w*)/g)];
-          namedFuncMatches.forEach(m => {
-              code += `\nif (!window.__DelofyFallbackComponent) window.__DelofyFallbackComponent = ${m[1]};\n`;
-          });
-
-          const namedConstMatches = [...code.matchAll(/export\s+const\s+([A-Z]\w*)\s*=/g)];
-          namedConstMatches.forEach(m => {
-              code += `\nif (!window.__DelofyFallbackComponent) window.__DelofyFallbackComponent = ${m[1]};\n`;
-          });
-
+          code = code.replace(/export\s+default\s+/g, 'const DefaultExportComponent = ');
           code = code.replace(/export\s+(const|let|var|function|class)\s+/g, '$1 ');
-          code = code.replace(/export\s*\{[^}]*\}\s*;?/g, '');
-
-          // Fallback detection for components declared without export keywords
-          const allCompDecls = [...code.matchAll(/(?:function\s+([A-Z]\w*)\s*\(|const\s+([A-Z]\w*)\s*=\s*(?:\([^)]*\)|[a-zA-Z_$]\w*)\s*=>)/g)];
-          if (allCompDecls.length > 0) {
-              const lastMatch = allCompDecls[allCompDecls.length - 1];
-              const inferredName = lastMatch[1] || lastMatch[2];
-              if (inferredName) {
-                  code += `\nif (!window.__DelofyFallbackComponent && typeof ${inferredName} === 'function') window.__DelofyFallbackComponent = ${inferredName};\n`;
-              }
-          }
-
           return `// --- ${b.filename} ---\n${code}`;
       }).join('\n\n');
-
-      const fullModuleSource = `
-import React, * as ReactNamed from 'https://esm.sh/react@18.2.0';
-import ReactDOM from 'https://esm.sh/react-dom@18.2.0';
-import { createRoot } from 'https://esm.sh/react-dom@18.2.0/client';
-${Array.from(externalImports).join('\n')}
-
-window.React = React;
-window.ReactDOM = ReactDOM;
-const { useState, useEffect, useRef, useMemo, useCallback, useReducer, useContext, createContext, Fragment, Component, memo, forwardRef, useLayoutEffect, useId, Suspense, lazy } = React;
-
-${processedBodies}
-
-class __DelofyErrorBoundary extends React.Component {
-  constructor(props) {
-    super(props);
-    this.state = { error: null };
-  }
-  static getDerivedStateFromError(error) {
-    return { error };
-  }
-  render() {
-    if (this.state.error) {
-      return React.createElement('div', { style: { padding: '24px', color: '#ef4444', fontFamily: 'monospace', fontSize: '13px', whiteSpace: 'pre-wrap' } },
-        'Runtime Render Error:\\n' + (this.state.error.stack || this.state.error.message || String(this.state.error))
-      );
-    }
-    return this.props.children;
-  }
-}
-
-const rootEl = document.getElementById('root');
-if (rootEl && !rootEl.hasAttribute('data-mounted')) {
-  const RootComp = window.__DelofyMainComponent
-    || window.__DelofyFallbackComponent
-    || (typeof App !== 'undefined' ? App : null)
-    || (typeof Dashboard !== 'undefined' ? Dashboard : null)
-    || (typeof Home !== 'undefined' ? Home : null);
-  if (RootComp) {
-    rootEl.setAttribute('data-mounted', 'true');
-    createRoot(rootEl).render(React.createElement(__DelofyErrorBoundary, null, React.createElement(RootComp)));
-  }
-}
-`;
-
-      const safeSourceJson = JSON.stringify(fullModuleSource).replace(/<\/script/gi, '<\\/script');
 
       return `<!DOCTYPE html>
 <html lang="en">
@@ -713,37 +588,26 @@ if (rootEl && !rootEl.hasAttribute('data-mounted')) {
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
   <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
   <style>
-    html, body, #root { min-height: 100vh; width: 100%; margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
     ${combinedCss}
   </style>
 </head>
 <body>
   <div id="root"></div>
-  <script type="module">
-    const showPreviewError = (title, err) => {
-      const rootEl = document.getElementById('root');
-      if (rootEl) {
-        rootEl.innerHTML = '<div style="padding:24px;color:#ef4444;font-family:monospace;font-size:13px;white-space:pre-wrap;"><strong>' + title + '</strong>\\n\\n' + (err?.stack || err?.message || String(err)) + '</div>';
+  <script type="text/babel" data-presets="react,typescript">
+    const { useState, useEffect, useRef, useMemo, useCallback, useReducer, useContext, createContext, Fragment } = React;
+    ${cleanedScripts}
+
+    const rootEl = document.getElementById('root');
+    if (rootEl && !rootEl.innerHTML.trim()) {
+      const RootComp = typeof ${detectedMainComponent} !== 'undefined' ? ${detectedMainComponent} : (typeof App !== 'undefined' ? App : (typeof Home !== 'undefined' ? Home : (typeof DefaultExportComponent !== 'undefined' ? DefaultExportComponent : null)));
+      if (RootComp) {
+        ReactDOM.createRoot(rootEl).render(React.createElement(RootComp));
       }
-    };
-
-    window.addEventListener('error', (e) => {
-      if (e.error) showPreviewError('Preview Error:', e.error);
-    });
-
-    try {
-      const rawSource = ${safeSourceJson};
-      const compiled = window.Babel.transform(rawSource, {
-        presets: ['react', 'typescript'],
-        filename: 'preview.tsx'
-      }).code;
-      const blob = new Blob([compiled], { type: 'text/javascript' });
-      const moduleUrl = URL.createObjectURL(blob);
-      await import(moduleUrl);
-    } catch (err) {
-      showPreviewError('Preview Compilation / Import Error:', err);
     }
   </script>
 </body>
@@ -751,17 +615,16 @@ if (rootEl && !rootEl.hasAttribute('data-mounted')) {
   };
 
   const handleRunPreview = async (targetBlock?: {filename: string, code: string, language: string}) => {
-      const effectiveBlock = targetBlock || activeCodePane || undefined;
       const artifacts = getExtractedArtifacts();
-      const targetExt = effectiveBlock ? (effectiveBlock.filename.split('.').pop() || '').toLowerCase() : '';
+      const targetExt = targetBlock ? (targetBlock.filename.split('.').pop() || '').toLowerCase() : '';
       const nonRunnableConfigs = ['package.json', 'tsconfig.json', 'vite.config.js', 'vite.config.ts', 'tailwind.config.js', 'postcss.config.js', 'webpack.config.js'];
 
-      const isTargetWeb = effectiveBlock
-          ? (['html', 'jsx', 'tsx', 'css'].includes(targetExt) || nonRunnableConfigs.includes(effectiveBlock.filename.toLowerCase()))
+      const isTargetWeb = targetBlock
+          ? (['html', 'jsx', 'tsx', 'css'].includes(targetExt) || nonRunnableConfigs.includes(targetBlock.filename.toLowerCase()))
           : artifacts.some(a => ['html', 'jsx', 'tsx'].includes((a.filename.split('.').pop() || '').toLowerCase()));
 
       if (isTargetWeb) {
-          const compiledHtml = buildVisualWebPreview(artifacts, effectiveBlock);
+          const compiledHtml = buildVisualWebPreview(artifacts, targetBlock);
           setPreviewOutput(null);
           setPreviewHtml(compiledHtml);
           return;
@@ -2007,7 +1870,7 @@ if (rootEl && !rootEl.hasAttribute('data-mounted')) {
                     <iframe
                         title="Live Visual Preview"
                         srcDoc={previewHtml}
-                        sandbox="allow-scripts allow-same-origin allow-modals allow-forms allow-popups"
+                        sandbox="allow-scripts allow-modals allow-forms"
                         className="w-full flex-1 bg-white border-0"
                     />
                 </div>
