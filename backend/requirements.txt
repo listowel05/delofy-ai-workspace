@@ -40,3 +40,5 @@ python-docx==1.2.0
 reportlab==5.1.0
 xhtml2pdf==0.2.28
 markdown==3.11.3
+
+-r ../kiro_proxy/kiro-gateway/requirements.txt

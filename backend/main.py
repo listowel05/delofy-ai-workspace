@@ -60,7 +60,7 @@ UPLOAD_DIR = os.getenv(
     os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads"),
 )
 os.makedirs(os.path.join(UPLOAD_DIR, "profiles"), exist_ok=True)
-app.mount("/static", StaticFiles(directory="/opt/delofy_ai/uploads"), name="static")
+app.mount("/static", StaticFiles(directory=UPLOAD_DIR), name="static")
 
 def sanitize_ai_output(text: str) -> str:
     if not text:
