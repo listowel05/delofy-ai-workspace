@@ -185,6 +185,7 @@ const Workspace: React.FC = () => {
   const { theme, setTheme } = useTheme();
   const recognitionRef = useRef<any>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const chatScrollRef = useRef<HTMLElement>(null);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
 
@@ -560,7 +561,63 @@ const Workspace: React.FC = () => {
     if(currentUser !== null) setGreeting(getDynamicGreeting());
   }, [currentUser]);
 
-  useEffect(() => { messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages, isGenerating]);
+  // Scroll ONLY the chat list to the bottom. scrollIntoView() scrolls every
+  // scrollable ancestor too, which on iOS shoves the whole app (header + the
+  // top of the chat) off-screen.
+  useEffect(() => {
+    const el = chatScrollRef.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
+  }, [messages, isGenerating]);
+
+  // MOBILE VIEWPORT FIX
+  // iOS keeps the layout viewport at full height when the keyboard opens and
+  // pans the page instead, which hides the header / previous messages and
+  // clips the input behind browser toolbars (100vh includes the toolbar area).
+  // Track the *visual* viewport and size/position the app to exactly that.
+  useEffect(() => {
+    const vv = window.visualViewport;
+    const docEl = document.documentElement;
+    const body = document.body;
+
+    const apply = () => {
+      // Skip while the user is pinch-zooming so the app doesn't resize.
+      if (vv && vv.scale > 1.01) return;
+      const height = vv ? vv.height : window.innerHeight;
+      const top = vv ? vv.offsetTop : 0;
+      docEl.style.setProperty('--app-h', `${height}px`);
+      docEl.style.setProperty('--app-top', `${top}px`);
+      // Undo any page scroll iOS applied to reveal the focused input.
+      if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
+    };
+
+    // The app manages its own scrolling; the page itself must never scroll.
+    const prev = {
+      htmlOverflow: docEl.style.overflow,
+      bodyOverflow: body.style.overflow,
+      bodyOverscroll: body.style.overscrollBehavior,
+    };
+    docEl.style.overflow = 'hidden';
+    body.style.overflow = 'hidden';
+    body.style.overscrollBehavior = 'none';
+
+    apply();
+    vv?.addEventListener('resize', apply);
+    vv?.addEventListener('scroll', apply);
+    window.addEventListener('resize', apply);
+    window.addEventListener('orientationchange', apply);
+
+    return () => {
+      vv?.removeEventListener('resize', apply);
+      vv?.removeEventListener('scroll', apply);
+      window.removeEventListener('resize', apply);
+      window.removeEventListener('orientationchange', apply);
+      docEl.style.removeProperty('--app-h');
+      docEl.style.removeProperty('--app-top');
+      docEl.style.overflow = prev.htmlOverflow;
+      body.style.overflow = prev.bodyOverflow;
+      body.style.overscrollBehavior = prev.bodyOverscroll;
+    };
+  }, []);
 
   const handleRegenerate = (aiIndex: number) => {
       if (isGenerating) return;
@@ -693,7 +750,10 @@ const Workspace: React.FC = () => {
   const userEmail = currentUser?.email || '';
 
   return (
-    <div className="flex h-screen w-full overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] text-sm transition-colors duration-300">
+    <div
+      className="fixed left-0 flex w-full overflow-hidden bg-[var(--bg-primary)] text-[var(--text-primary)] text-sm transition-colors duration-300"
+      style={{ top: 'var(--app-top, 0px)', height: 'var(--app-h, 100dvh)' }}
+    >
       
       {/* MOBILE OVERLAY */}
       {isSidebarOpen && (
@@ -712,7 +772,7 @@ const Workspace: React.FC = () => {
                value={searchQuery}
                onChange={(e) => setSearchQuery(e.target.value)}
                placeholder="Search chats & projects..."
-               className="flex-1 bg-transparent text-xs text-[var(--text-primary)] outline-none"
+               className="flex-1 bg-transparent text-base md:text-xs text-[var(--text-primary)] outline-none"
              />
              <button onClick={() => { setIsSearchActive(false); setSearchQuery(''); }} className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded transition-colors"><X size={14}/></button>
           </div>
@@ -828,7 +888,7 @@ const Workspace: React.FC = () => {
                       )}
                       {editingChatId === chat.id ? (
                           <div className="flex-1 flex items-center px-1 py-0.5 gap-1 bg-[var(--bg-primary)] rounded border border-blue-500 mr-1" onClick={e => e.stopPropagation()}>
-                              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleRenameSubmit(chat.id); if (e.key === 'Escape') setEditingChatId(null); }} autoFocus className="flex-1 bg-transparent text-xs text-[var(--text-primary)] outline-none min-w-0" />
+                              <input value={editTitle} onChange={(e) => setEditTitle(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') handleRenameSubmit(chat.id); if (e.key === 'Escape') setEditingChatId(null); }} autoFocus className="flex-1 bg-transparent text-base md:text-xs text-[var(--text-primary)] outline-none min-w-0" />
                               <button onClick={(e) => handleRenameSubmit(chat.id, e)} className="p-0.5 text-blue-500 hover:bg-blue-50 rounded"><Check size={10}/></button>
                               <button onClick={(e) => { e.stopPropagation(); setEditingChatId(null); }} className="p-0.5 text-gray-500 hover:bg-gray-200 rounded"><X size={10}/></button>
                           </div>
@@ -995,7 +1055,7 @@ const Workspace: React.FC = () => {
               </div>
             </header>
 
-            <main className="flex-1 min-h-0 overflow-y-auto p-4 sm:p-8 flex flex-col z-10 relative scroll-smooth custom-scrollbar">
+            <main ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 flex flex-col z-10 relative scroll-smooth custom-scrollbar">
               {messages.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center fade-in">
                   <div className="text-center space-y-2">
@@ -1027,7 +1087,7 @@ const Workspace: React.FC = () => {
                             {msg.role === 'user' ? (
                                 editingMessageIndex === index ? (
                                     <div className="flex flex-col gap-2 w-full min-w-[250px]">
-                                        <textarea value={editMessageContent} onChange={e => setEditMessageContent(e.target.value)} className="w-full bg-[var(--bg-primary)] border border-blue-500 rounded-lg p-2 text-xs text-[var(--text-primary)] outline-none resize-none min-h-[80px]" />
+                                        <textarea value={editMessageContent} onChange={e => setEditMessageContent(e.target.value)} className="w-full bg-[var(--bg-primary)] border border-blue-500 rounded-lg p-2 text-base md:text-xs text-[var(--text-primary)] outline-none resize-none min-h-[80px]" />
                                         <div className="flex justify-end gap-2">
                                             <button onClick={() => setEditingMessageIndex(null)} className="px-3 py-1 bg-[var(--bg-secondary)] hover:bg-gray-200 dark:hover:bg-gray-700 text-[var(--text-primary)] text-xs rounded transition-colors">Cancel</button>
                                             <button onClick={() => { setMessages(prev => prev.slice(0, index)); handleSend(editMessageContent); setEditingMessageIndex(null); }} className="px-3 py-1 bg-blue-600 hover:bg-blue-700 text-white text-xs font-semibold rounded transition-colors">Send</button>
@@ -1161,7 +1221,7 @@ const Workspace: React.FC = () => {
               )}
             </main>
 
-            <div className="p-4 pt-2 pb-4 max-w-3xl w-full mx-auto z-10 relative flex flex-col gap-2">
+            <div className="p-4 pt-2 pb-[max(1rem,env(safe-area-inset-bottom))] max-w-3xl w-full mx-auto z-10 relative flex flex-col gap-2 flex-shrink-0">
               <div className="relative bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-2xl shadow-sm focus-within:border-gray-400 dark:focus-within:border-gray-600 transition-colors">
                 
                 <div className="absolute -top-10 left-2 flex items-center gap-1.5">
@@ -1249,7 +1309,7 @@ const Workspace: React.FC = () => {
                   onChange={(e) => setPrompt(e.target.value)}
                   onKeyDown={handleKeyDown}
                   placeholder={selectedSkill ? `${selectedSkill} mode active...` : "Ask a question..."}
-                  className="w-full bg-transparent text-[var(--text-primary)] text-sm pl-10 pr-20 pt-4 pb-12 focus:outline-none resize-none min-h-[56px] max-h-[150px] overflow-y-auto rounded-2xl"
+                  className="w-full bg-transparent text-[var(--text-primary)] text-base md:text-sm pl-10 pr-20 pt-4 pb-12 focus:outline-none resize-none min-h-[56px] max-h-[150px] overflow-y-auto rounded-2xl"
                   rows={1}
                   style={{ height: 'auto' }}
                   onInput={(e) => {
@@ -1297,7 +1357,7 @@ const Workspace: React.FC = () => {
 
                   <div className="flex items-center gap-1">
                       <button onClick={handleVoiceTyping} className={`p-1.5 rounded transition-colors ${isListening ? 'text-red-500 bg-red-500/10' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10'}`}><Mic size={14} /></button>
-                      <button onClick={() => handleSend(prompt, false, true)} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
+                      <button onClick={() => handleSend()} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
                         {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       </button>
                   </div>
@@ -1328,7 +1388,7 @@ const Workspace: React.FC = () => {
                               value={projectSearchQuery}
                               onChange={e => setProjectSearchQuery(e.target.value)}
                               placeholder="Search..." 
-                              className="bg-transparent border-none text-xs text-[var(--text-primary)] outline-none w-20 sm:w-32"
+                              className="bg-transparent border-none text-base md:text-xs text-[var(--text-primary)] outline-none w-20 sm:w-32"
                           />
                           <button onClick={() => { setIsProjectSearchActive(false); setProjectSearchQuery(''); }} className="text-gray-400 hover:text-[var(--text-primary)]"><X size={12}/></button>
                       </div>
@@ -1473,7 +1533,7 @@ const Workspace: React.FC = () => {
                               }
                           }}
                           placeholder={`New session in ${projects.find(p => p.id === activeProjectId)?.name}`}
-                          className="w-full bg-transparent text-[var(--text-primary)] text-sm pl-10 pr-20 pt-4 pb-12 focus:outline-none resize-none min-h-[56px] max-h-[150px] overflow-y-auto rounded-2xl"
+                          className="w-full bg-transparent text-[var(--text-primary)] text-base md:text-sm pl-10 pr-20 pt-4 pb-12 focus:outline-none resize-none min-h-[56px] max-h-[150px] overflow-y-auto rounded-2xl"
                           rows={1}
                           style={{ height: 'auto' }}
                           onInput={(e) => {
@@ -1786,7 +1846,7 @@ const Workspace: React.FC = () => {
                   type="text" 
                   value={newProjectName}
                   onChange={(e) => setNewProjectName(e.target.value)}
-                  className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors"
+                  className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-base md:text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors"
                 />
               </div>
               <div>
@@ -1795,7 +1855,7 @@ const Workspace: React.FC = () => {
                   value={projectDescription}
                   onChange={(e) => setProjectDescription(e.target.value)}
                   placeholder="Describe your project, goals, subject, etc..."
-                  className="w-full h-24 bg-[var(--bg-secondary)] border border-blue-200 dark:border-blue-900/50 rounded-xl px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors resize-none shadow-[0_0_0_2px_rgba(59,130,246,0.1)]"
+                  className="w-full h-24 bg-[var(--bg-secondary)] border border-blue-200 dark:border-blue-900/50 rounded-xl px-3 py-2.5 text-base md:text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors resize-none shadow-[0_0_0_2px_rgba(59,130,246,0.1)]"
                 />
               </div>
               <div>
@@ -1828,7 +1888,7 @@ const Workspace: React.FC = () => {
                   type="text" 
                   value={projectToEdit.name}
                   onChange={(e) => setProjectToEdit({...projectToEdit, name: e.target.value})}
-                  className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors"
+                  className="w-full bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-base md:text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors"
                 />
               </div>
               <div>
@@ -1837,7 +1897,7 @@ const Workspace: React.FC = () => {
                   value={projectToEdit.description || ''}
                   onChange={(e) => setProjectToEdit({...projectToEdit, description: e.target.value})}
                   placeholder="Describe your project, goals, subject, etc..."
-                  className="w-full h-24 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors resize-none"
+                  className="w-full h-24 bg-[var(--bg-secondary)] border border-[var(--border-color)] rounded-xl px-3 py-2.5 text-base md:text-sm text-[var(--text-primary)] outline-none focus:border-blue-500 transition-colors resize-none"
                 />
               </div>
             </div>
