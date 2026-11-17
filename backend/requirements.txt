@@ -1,0 +1,42 @@
+# Delofy AI backend (also covers model_gateway/omniroute.py)
+# Python 3.14 - use the same minor version on the server.
+# Install: pip install -r requirements.txt
+#
+# Only direct dependencies are listed; pip pulls in the rest (starlette,
+# anyio, h11, httpcore, lxml, svglib, cffi, etc.).
+# pywin32 is intentionally NOT listed: it is Windows-only (pulled in by
+# `docker` on Windows) and will fail to install on a Linux server.
+
+# --- Web framework / server ---
+fastapi==0.162.0
+uvicorn==0.54.0
+pydantic==2.14.2
+email-validator==2.3.0
+python-multipart>=0.0.20
+python-dotenv==1.2.4
+
+# --- Database ---
+sqlalchemy==2.1.6
+psycopg2-binary>=2.9.10,<3
+# Only needed if DATABASE_URL uses "postgresql+psycopg://" (psycopg v3):
+# psycopg[binary]>=3.3
+
+# --- Auth / security ---
+pyjwt==2.15.1
+argon2-cffi==25.1.0
+
+# --- HTTP clients / AI tooling ---
+httpx==0.28.1
+requests==2.34.2
+duckduckgo-search>=8,<9
+docker==7.2.0
+
+# --- Data / documents / images ---
+numpy==2.5.4
+pandas==3.1.1
+pillow==13.0.0
+pypdf==7.0.0
+python-docx==1.2.0
+reportlab==5.1.0
+xhtml2pdf==0.2.28
+markdown==3.11.3

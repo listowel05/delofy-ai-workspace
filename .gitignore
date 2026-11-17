@@ -1,0 +1,85 @@
+# =====================================================================
+# Delofy AI workspace - root .gitignore
+# Place this at the TOP of delofy_ai_workspace (next to backend/, frontend/,
+# kiro_proxy/, model_gateway/). It applies to every subfolder.
+# =====================================================================
+
+# ---------- Secrets & credentials (NEVER commit) ----------
+.env
+.env.*
+!.env.example
+credentials.json
+!credentials.json.example
+state.json
+kiro-auth-token.json
+client_secret*.json
+service-account*.json
+*.pem
+*.key
+*.p12
+*.pfx
+.aws/
+
+# ---------- Python / backend ----------
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+venv/
+.venv/
+env/
+*.egg-info/
+.eggs/
+build/
+develop-eggs/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+pip-log.txt
+
+# ---------- Runtime-generated data ----------
+# Per-chat sandboxes created by the agent (chat_1, chat_2, ...).
+# The folder itself is kept via .gitkeep so the app has somewhere to write.
+backend/sandbox/*
+!backend/sandbox/.gitkeep
+
+logs/
+*.log
+debug_logs*/
+debug*.json
+*.sqlite
+*.sqlite3
+*.db
+*.tmp
+*.bak
+
+# ---------- Frontend (React + Vite + TypeScript) ----------
+node_modules/
+dist/
+dist-ssr/
+*.local
+.vite/
+coverage/
+*.tsbuildinfo
+.eslintcache
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+# ---------- Editors / OS ----------
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+.DS_Store
+Thumbs.db
+desktop.ini
