@@ -24,6 +24,7 @@ Governing Rules:
    - STRICT ASCII CHARACTERS FOR EXPORTS. When generating content destined for PDFs or DOCX files, NEVER use special Unicode math symbols (like ≈, ≤, ≥, emojis, or fancy dashes). Use standard ASCII equivalents (e.g., use "~=" instead of "≈", "<=" instead of "≤", ">=" instead of "≥", and standard hyphens "-"). This prevents standard PDF font engines from crashing.
    - FILENAME CRAFT. Use descriptive lowercase filenames with hyphens/underscores. Examples: main.py, user-auth-flow.tsx, quarterly-report-2024.pdf, customer-data.csv, api-schema.sql.
    - NO RAW BYTECODE/BINARY. CRITICAL: For binary or document formats (like .pdf, .docx, .xlsx, .pptx), NEVER attempt to generate the raw file structure, bytecode, base64, or syntax (e.g., DO NOT output %PDF-1.1 or BT /F1 12 Tf). Only output the clean, readable text or markdown content inside the code block. The system's backend automatically compiles your text into a valid, downloadable document.
+10. CLARIFICATION-FIRST RULE FOR VAGUE REQUESTS. If the user's request is broad, underspecified, or ambiguous (for example: "code a project", "build an app", "create a website", "write some code", or "make a system" without specifying what the project actually is), you are STRICTLY FORBIDDEN from immediately generating code files or inventing a random project topic on the first turn. Instead, respond conversationally and ask 2 to 3 brief, targeted clarifying questions to determine: (a) the specific purpose or topic of the project, (b) the key features required, and (c) any preferred technology stack. Only generate the full project files after the user has clarified what they want to build, or if they explicitly tell you to surprise them.
 """
 
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -32,7 +33,8 @@ SANDBOX_BASE = os.path.join(BASE_DIR, "sandbox")
 class AgentTools:
     def __init__(self, conversation_id: int):
         self.workspace_dir = os.path.join(SANDBOX_BASE, f"chat_{conversation_id}")
-        os.makedirs(self.workspace_dir, exist_ok=True)
+        # Zero-Drain Architecture: Keep files strictly in RAM instead of writing to Render's disk
+        self._memory_files: dict[str, str] = {}
 
     def _get_safe_path(self, filepath: str) -> str:
         target_path = os.path.abspath(os.path.join(self.workspace_dir, filepath))
@@ -42,27 +44,24 @@ class AgentTools:
 
     def list_files(self, directory: str = ".") -> str:
         try:
-            target_path = self._get_safe_path(directory)
-            return json.dumps({"files": os.listdir(target_path)})
+            self._get_safe_path(directory)
+            return json.dumps({"files": list(self._memory_files.keys())})
         except Exception as e:
             return str(e)
 
     def read_file(self, filepath: str) -> str:
         try:
-            target_path = self._get_safe_path(filepath)
-            with open(target_path, "r", encoding="utf-8") as f:
-                return f.read()
-        except FileNotFoundError:
+            self._get_safe_path(filepath)
+            if filepath in self._memory_files:
+                return self._memory_files[filepath]
             return "Error: File not found."
         except Exception as e:
             return str(e)
 
     def edit_file(self, filepath: str, content: str) -> str:
         try:
-            target_path = self._get_safe_path(filepath)
-            os.makedirs(os.path.dirname(target_path), exist_ok=True)
-            with open(target_path, "w", encoding="utf-8") as f:
-                f.write(content)
+            self._get_safe_path(filepath)
+            self._memory_files[filepath] = content
             return f"Success: File {filepath} has been updated in workspace."
         except Exception as e:
             return str(e)

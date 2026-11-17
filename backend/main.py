@@ -506,60 +506,170 @@ async def export_file(request: schemas.ExportRequest):
 
 
 # ==========================================
-# PISTON API - FREE SECURE CODE EXECUTION
+# PISTON API - ZERO-DISK RAM CODE EXECUTION
 # ==========================================
+def _extract_artifacts_from_messages(messages_list):
+    """Extracts code blocks from database messages in RAM using the same logic as Workspace.tsx."""
+    ext_map = {
+        "python": "py", "py": "py", "javascript": "js", "js": "js",
+        "typescript": "ts", "ts": "ts", "jsx": "jsx", "tsx": "tsx",
+        "html": "html", "css": "css", "json": "json", "markdown": "md", "md": "md",
+        "bash": "sh", "sh": "sh", "shell": "sh", "go": "go", "rust": "rs", "rs": "rs",
+        "java": "java", "kotlin": "kt", "kt": "kt", "swift": "swift", "ruby": "rb", "rb": "rb",
+        "php": "php", "c": "c", "cpp": "cpp", "c++": "cpp", "csharp": "cs", "cs": "cs",
+        "lua": "lua", "r": "r", "sql": "sql", "yaml": "yaml", "yml": "yml", "txt": "txt", "text": "txt"
+    }
+    code_block_regex = re.compile(r"```(\w+)?\n([\s\S]*?)```")
+    filename_regex = re.compile(r"\b([a-zA-Z_][\w\-.]*\.(?:[a-zA-Z][a-zA-Z0-9]{0,9}))\b")
+
+    extracted_files = {}
+    ordered_blocks = []
+
+    for msg in messages_list:
+        if msg.role != "ai" or not msg.content:
+            continue
+        content = msg.content
+        for match in code_block_regex.finditer(content):
+            lang = (match.group(1) or "text").lower()
+            code = match.group(2)
+            preceding = content[max(0, match.start() - 200):match.start()]
+            candidates = filename_regex.findall(preceding)
+            detected_filename = candidates[-1] if candidates else None
+
+            if lang in ["bash", "sh", "shell", "console", "zsh", "terminal", "powershell"] and not detected_filename:
+                continue
+
+            ext = ext_map.get(lang, re.sub(r"[^a-z0-9]", "", lang) or "txt")
+            filename = detected_filename or f"code.{ext}"
+            file_ext = filename.split(".")[-1].lower() if "." in filename else ext
+
+            block_info = {
+                "name": filename,
+                "content": code,
+                "language": lang,
+                "ext": file_ext
+            }
+            extracted_files[filename] = block_info
+            ordered_blocks.append(block_info)
+
+    return extracted_files, ordered_blocks
+
+
 class PreviewRequest(BaseModel):
     conversation_id: int
 
 @app.post("/preview")
-async def preview_code(request: PreviewRequest, current_user: models.User = Depends(get_current_user)):
-    workspace_dir = os.path.join(agent.SANDBOX_BASE, f"chat_{request.conversation_id}")
-    
-    if not os.path.exists(workspace_dir):
-        return {"status": "error", "output": "Workspace directory not found."}
-        
-    piston_files = []
-    main_language = "python"
-    main_version = "3.10.0"
-    
-    for filename in os.listdir(workspace_dir):
-        file_path = os.path.join(workspace_dir, filename)
-        if os.path.isfile(file_path):
-            with open(file_path, "r", encoding="utf-8") as f:
-                content = f.read()
-            piston_files.append({"name": filename, "content": content})
-            
-            # Auto-detect primary execution language
-            if filename.endswith(".js") or filename.endswith(".ts"):
-                main_language = "javascript"
-                main_version = "18.15.0"
-            elif filename.endswith(".py"):
-                main_language = "python"
-                main_version = "3.10.0"
+async def preview_code(
+    request: PreviewRequest,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user)
+):
+    conversation = db.scalar(
+        select(models.Conversation).where(
+            models.Conversation.id == request.conversation_id,
+            models.Conversation.user_id == current_user.id
+        )
+    )
+    if not conversation:
+        return {"status": "error", "output": "Conversation not found."}
 
-    if not piston_files:
-        return {"status": "error", "output": "No executable files found in the sandbox."}
+    messages = db.scalars(
+        select(models.Message)
+        .where(models.Message.conversation_id == request.conversation_id)
+        .order_by(models.Message.created_at.asc())
+    ).all()
 
-    # Route securely to the official public Piston execution endpoint
-    payload = {
-        "language": main_language,
-        "version": "*", 
-        "files": piston_files
+    _, ordered_blocks = _extract_artifacts_from_messages(messages)
+
+    if not ordered_blocks:
+        return {"status": "error", "output": "No code blocks found in this conversation yet."}
+
+    piston_lang_map = {
+        "py": "python",
+        "js": "javascript",
+        "ts": "typescript",
+        "jsx": "javascript",
+        "tsx": "typescript",
+        "sh": "bash",
+        "bash": "bash",
+        "rb": "ruby",
+        "go": "go",
+        "java": "java",
+        "c": "c",
+        "cpp": "c++",
+        "rs": "rust",
+        "php": "php",
+        "lua": "lua",
+        "kt": "kotlin",
+        "swift": "swift",
+        "cs": "csharp",
+        "r": "r",
+        "sql": "sqlite3"
     }
-    
+
+    non_runnable_names = {
+        "package.json", "tsconfig.json", "vite.config.js", "vite.config.ts",
+        "webpack.config.js", "tailwind.config.js", "postcss.config.js", "readme.md",
+        "requirements.txt"
+    }
+
+    runnable_blocks = [
+        b for b in ordered_blocks
+        if b["ext"] in piston_lang_map and b["name"].lower() not in non_runnable_names
+    ]
+
+    if not runnable_blocks:
+        # Check if the user generated an HTML/React frontend project
+        has_web_files = any(b["ext"] in ["html", "jsx", "tsx", "css"] or b["name"].lower() == "package.json" for b in ordered_blocks)
+        if has_web_files:
+            return {
+                "status": "success",
+                "output": (
+                    "Frontend Web/UI Project Detected in Artifacts.\n\n"
+                    "Note: Multi-file browser UI projects (Vite/React/HTML) are visual web applications rather than command-line terminal scripts.\n"
+                    "You can inspect or download all generated files directly from the chat cards or the Artifacts Library."
+                )
+            }
+        return {"status": "error", "output": "No executable terminal scripts (Python, JS, TS, C++, Go, Rust, etc.) found in this conversation."}
+
+    # Execute the most recently generated runnable code block
+    target_block = runnable_blocks[-1]
+    target_lang = piston_lang_map[target_block["ext"]]
+
+    # Include any other same-language helper files from the conversation (with the main target file first)
+    same_lang_files = [{"name": target_block["name"], "content": target_block["content"]}]
+    seen_names = {target_block["name"]}
+    for b in reversed(runnable_blocks[:-1]):
+        if piston_lang_map.get(b["ext"]) == target_lang and b["name"] not in seen_names:
+            same_lang_files.append({"name": b["name"], "content": b["content"]})
+            seen_names.add(b["name"])
+
+    payload = {
+        "language": target_lang,
+        "version": "*",
+        "files": same_lang_files
+    }
+
     try:
         async with httpx.AsyncClient(timeout=30.0) as client:
-            response = await client.post("https://emacsx.com/api/v2/execute", json=payload)
+            response = await client.post("[https://emkc.org/api/v2/piston/execute](https://emkc.org/api/v2/piston/execute)", json=payload)
+            if response.status_code != 200:
+                response = await client.post("[https://emacsx.com/api/v2/execute](https://emacsx.com/api/v2/execute)", json=payload)
+
             if response.status_code == 200:
                 result = response.json()
-                output = result.get("run", {}).get("output", "Execution finished with no output.")
-                
+                run_data = result.get("run", {})
+                output = run_data.get("output") or run_data.get("stdout") or ""
+                stderr = run_data.get("stderr") or ""
+                if stderr and stderr not in output:
+                    output = f"{output}\n{stderr}".strip()
                 if result.get("compile", {}).get("output"):
                     output = result["compile"]["output"] + "\n" + output
-                    
+                if not output.strip():
+                    output = f"Executed {target_block['name']} ({target_lang}) successfully with no console output."
                 return {"status": "success", "output": output}
             else:
-                return {"status": "error", "output": f"Piston execution failed: {response.text}"}
+                return {"status": "error", "output": f"Execution engine returned status {response.status_code}: {response.text}"}
     except Exception as e:
         return {"status": "error", "output": f"Failed to connect to execution engine: {str(e)}"}
 
@@ -578,22 +688,24 @@ def download_sandbox_file(request: DownloadSandboxRequest, db: Session = Depends
     )
     if not conversation:
         raise HTTPException(status_code=404, detail="Conversation not found or access denied.")
-    
-    sandbox_dir = os.path.join(agent.SANDBOX_BASE, f"chat_{request.conversation_id}")
-    file_path = os.path.join(sandbox_dir, request.filename)
-    
-    if not os.path.abspath(file_path).startswith(os.path.abspath(sandbox_dir)):
-        raise HTTPException(status_code=403, detail="Security Violation: Access denied outside sandbox.")
-        
-    if not os.path.exists(file_path):
-        raise HTTPException(status_code=404, detail=f"File '{request.filename}' does not exist in this sandbox.")
-        
-    return FileResponse(
-        path=file_path, 
-        filename=request.filename, 
-        media_type="application/octet-stream",
-        headers={"Content-Disposition": f"attachment; filename={request.filename}"}
-    )
+
+    # First check in-memory extracted artifacts from the database messages (Zero-Disk RAM)
+    messages = db.scalars(
+        select(models.Message)
+        .where(models.Message.conversation_id == request.conversation_id)
+        .order_by(models.Message.created_at.asc())
+    ).all()
+    extracted_files, _ = _extract_artifacts_from_messages(messages)
+
+    if request.filename in extracted_files:
+        file_bytes = extracted_files[request.filename]["content"].encode("utf-8")
+        return StreamingResponse(
+            io.BytesIO(file_bytes),
+            media_type="application/octet-stream",
+            headers={"Content-Disposition": f"attachment; filename={request.filename}"}
+        )
+
+    raise HTTPException(status_code=404, detail=f"File '{request.filename}' does not exist in this conversation.")
 
 # ==========================================
 # PROJECTS ARCHITECTURE
@@ -1087,7 +1199,7 @@ async def initialize_payment(
                     "callback_url": f"{os.getenv('FRONTEND_URL')}/workspace"
                 }
                 response = await client.post(
-                    "https://api.paystack.co/transaction/initialize",
+                    "[https://api.paystack.co/transaction/initialize](https://api.paystack.co/transaction/initialize)",
                     json=payload,
                     headers={"Authorization": f"Bearer {paystack_key}"}
                 )
@@ -1113,7 +1225,7 @@ async def initialize_payment(
                     }
                 }
                 response = await client.post(
-                    "https://api.flutterwave.com/v3/payments",
+                    "[https://api.flutterwave.com/v3/payments](https://api.flutterwave.com/v3/payments)",
                     json=payload,
                     headers={"Authorization": f"Bearer {flutterwave_key}"}
                 )
@@ -1135,7 +1247,7 @@ async def initialize_payment(
                     "merchant_bears_cost": True
                 }
                 response = await client.post(
-                    "https://api.korapay.com/merchant/api/v1/charges/initialize",
+                    "[https://api.korapay.com/merchant/api/v1/charges/initialize](https://api.korapay.com/merchant/api/v1/charges/initialize)",
                     json=payload,
                     headers={"Authorization": f"Bearer {korapay_key}"}
                 )
@@ -1219,7 +1331,7 @@ import uuid
 GOOGLE_CLIENT_ID = os.getenv("GOOGLE_CLIENT_ID")
 GOOGLE_CLIENT_SECRET = os.getenv("GOOGLE_CLIENT_SECRET")
 # The callback URL must perfectly match what you register in the Google Cloud Console
-GOOGLE_REDIRECT_URI = f"{os.getenv('BACKEND_URL', 'http://127.0.0.1:8000')}/auth/google/callback"
+GOOGLE_REDIRECT_URI = f"{os.getenv('BACKEND_URL', '[http://127.0.0.1:8000](http://127.0.0.1:8000)')}/auth/google/callback"
 
 @app.get("/auth/google")
 async def login_google():
@@ -1228,7 +1340,7 @@ async def login_google():
         raise HTTPException(status_code=500, detail="Google OAuth not configured in .env")
     
     auth_url = (
-        f"https://accounts.google.com/o/oauth2/v2/auth?"
+        f"[https://accounts.google.com/o/oauth2/v2/auth](https://accounts.google.com/o/oauth2/v2/auth)?"
         f"client_id={GOOGLE_CLIENT_ID}&"
         f"response_type=code&"
         f"redirect_uri={GOOGLE_REDIRECT_URI}&"
@@ -1239,7 +1351,7 @@ async def login_google():
 @app.get("/auth/google/callback")
 async def auth_google_callback(code: str, db: Session = Depends(get_db)):
     """Step 2: Google redirects here with a code. We trade it for the user's data."""
-    token_url = "https://oauth2.googleapis.com/token"
+    token_url = "[https://oauth2.googleapis.com/token](https://oauth2.googleapis.com/token)"
     token_data = {
         "client_id": GOOGLE_CLIENT_ID,
         "client_secret": GOOGLE_CLIENT_SECRET,
@@ -1257,7 +1369,7 @@ async def auth_google_callback(code: str, db: Session = Depends(get_db)):
 
         # Fetch user email and profile picture
         user_info_res = await client.get(
-            "https://www.googleapis.com/oauth2/v3/userinfo",
+            "[https://www.googleapis.com/oauth2/v3/userinfo](https://www.googleapis.com/oauth2/v3/userinfo)",
             headers={"Authorization": f"Bearer {access_token}"}
         )
         user_info = user_info_res.json()

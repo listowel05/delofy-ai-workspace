@@ -108,6 +108,7 @@ const Workspace: React.FC = () => {
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [previewOutput, setPreviewOutput] = useState<string | null>(null);
+  const [previewHtml, setPreviewHtml] = useState<string | null>(null);
   const [isPreviewing, setIsPreviewing] = useState(false);
 
   const [activeCodePane, setActiveCodePane] = useState<{filename: string, code: string, language: string} | null>(null);
@@ -528,10 +529,111 @@ const Workspace: React.FC = () => {
       return extracted;
   };
 
-  const handleRunPreview = async () => {
+  const buildVisualWebPreview = (artifacts: any[], targetBlock?: {filename: string, code: string, language: string}) => {
+      const cssBlocks = artifacts.filter(a => (a.filename.split('.').pop() || '').toLowerCase() === 'css');
+      const combinedCss = cssBlocks.map(c => c.code).join('\n');
+
+      const targetExt = targetBlock ? (targetBlock.filename.split('.').pop() || '').toLowerCase() : '';
+      const htmlBlock = targetExt === 'html'
+          ? targetBlock
+          : [...artifacts].reverse().find(a => (a.filename.split('.').pop() || '').toLowerCase() === 'html');
+
+      const reactBlocks = artifacts.filter(a => {
+          const ext = (a.filename.split('.').pop() || '').toLowerCase();
+          const name = a.filename.toLowerCase();
+          if (['vite.config.js', 'vite.config.ts', 'tailwind.config.js', 'postcss.config.js', 'webpack.config.js'].includes(name)) return false;
+          return ['jsx', 'tsx'].includes(ext) || (['js', 'ts'].includes(ext) && (a.code.includes('from \'react\'') || a.code.includes('from "react"') || a.code.includes('ReactDOM') || a.code.includes('createRoot')));
+      });
+
+      if (htmlBlock && (!targetBlock || targetExt === 'html') && (reactBlocks.length === 0 || (!htmlBlock.code.includes('src="/src/main') && !htmlBlock.code.includes('src="./src/main')))) {
+          let htmlContent = htmlBlock.code;
+          if (combinedCss && !htmlContent.includes(combinedCss)) {
+              htmlContent = htmlContent.replace('</head>', `<style>${combinedCss}</style></head>`);
+          }
+          return htmlContent;
+      }
+
+      const blocksToCompile = targetBlock && ['jsx', 'tsx'].includes(targetExt) && reactBlocks.length === 0
+          ? [targetBlock]
+          : reactBlocks;
+
+      if (blocksToCompile.length === 0 && htmlBlock) {
+          return htmlBlock.code;
+      }
+
+      let detectedMainComponent = 'App';
+      const cleanedScripts = blocksToCompile.map(b => {
+          let code = b.code;
+          code = code.replace(/^\s*import\s+[\s\S]*?from\s+['"][^'"]+['"];?\s*$/gm, '');
+          code = code.replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '');
+
+          const defaultFuncMatch = code.match(/export\s+default\s+function\s+([A-Z]\w*)/);
+          if (defaultFuncMatch) {
+              detectedMainComponent = defaultFuncMatch[1];
+              code = code.replace(/export\s+default\s+function\s+([A-Z]\w*)/, 'function $1');
+          }
+          const defaultIdentMatch = code.match(/export\s+default\s+([A-Z]\w*)\s*;?/);
+          if (defaultIdentMatch) {
+              detectedMainComponent = defaultIdentMatch[1];
+              code = code.replace(/export\s+default\s+([A-Z]\w*)\s*;?/, '');
+          }
+          code = code.replace(/export\s+default\s+/g, 'const DefaultExportComponent = ');
+          code = code.replace(/export\s+(const|let|var|function|class)\s+/g, '$1 ');
+          return `// --- ${b.filename} ---\n${code}`;
+      }).join('\n\n');
+
+      return `<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/react@18/umd/react.development.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.development.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <style>
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; }
+    ${combinedCss}
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="text/babel" data-presets="react,typescript">
+    const { useState, useEffect, useRef, useMemo, useCallback, useReducer, useContext, createContext, Fragment } = React;
+    ${cleanedScripts}
+
+    const rootEl = document.getElementById('root');
+    if (rootEl && !rootEl.innerHTML.trim()) {
+      const RootComp = typeof ${detectedMainComponent} !== 'undefined' ? ${detectedMainComponent} : (typeof App !== 'undefined' ? App : (typeof Home !== 'undefined' ? Home : (typeof DefaultExportComponent !== 'undefined' ? DefaultExportComponent : null)));
+      if (RootComp) {
+        ReactDOM.createRoot(rootEl).render(React.createElement(RootComp));
+      }
+    }
+  </script>
+</body>
+</html>`;
+  };
+
+  const handleRunPreview = async (targetBlock?: {filename: string, code: string, language: string}) => {
+      const artifacts = getExtractedArtifacts();
+      const targetExt = targetBlock ? (targetBlock.filename.split('.').pop() || '').toLowerCase() : '';
+      const nonRunnableConfigs = ['package.json', 'tsconfig.json', 'vite.config.js', 'vite.config.ts', 'tailwind.config.js', 'postcss.config.js', 'webpack.config.js'];
+
+      const isTargetWeb = targetBlock
+          ? (['html', 'jsx', 'tsx', 'css'].includes(targetExt) || nonRunnableConfigs.includes(targetBlock.filename.toLowerCase()))
+          : artifacts.some(a => ['html', 'jsx', 'tsx'].includes((a.filename.split('.').pop() || '').toLowerCase()));
+
+      if (isTargetWeb) {
+          const compiledHtml = buildVisualWebPreview(artifacts, targetBlock);
+          setPreviewOutput(null);
+          setPreviewHtml(compiledHtml);
+          return;
+      }
+
       if (!currentConversationId) return;
+      setPreviewHtml(null);
       setIsPreviewing(true);
-      setPreviewOutput("Spinning up secure Docker container...\nExecuting code...");
+      setPreviewOutput("Spinning up secure execution environment...\nExecuting code...");
       try {
           const response = await api.post('/preview', { conversation_id: currentConversationId });
           setPreviewOutput(response.data.output);
@@ -1002,7 +1104,7 @@ const Workspace: React.FC = () => {
                     <Eraser size={14} />
                   </button>
                   {currentConversationId && (
-                    <button onClick={handleRunPreview} disabled={isPreviewing} className="flex items-center gap-1 px-2.5 py-1 bg-black hover:bg-gray-800 text-white rounded text-[9px] font-semibold uppercase tracking-wider transition-colors disabled:opacity-50">
+                    <button onClick={() => handleRunPreview()} disabled={isPreviewing} className="flex items-center gap-1 px-2.5 py-1 bg-black hover:bg-gray-800 text-white rounded text-[9px] font-semibold uppercase tracking-wider transition-colors disabled:opacity-50">
                         {isPreviewing ? <Loader2 size={10} className="animate-spin" /> : <Monitor size={10} />} Run
                     </button>
                   )}
@@ -1048,7 +1150,7 @@ const Workspace: React.FC = () => {
                     <Eraser size={14} />
                   </button>
                   {currentConversationId && (
-                    <button onClick={handleRunPreview} disabled={isPreviewing} className="flex items-center gap-1 px-2.5 py-1 bg-black hover:bg-gray-800 text-white rounded text-[9px] font-semibold uppercase tracking-wider transition-colors disabled:opacity-50">
+                    <button onClick={() => handleRunPreview()} disabled={isPreviewing} className="flex items-center gap-1 px-2.5 py-1 bg-black hover:bg-gray-800 text-white rounded text-[9px] font-semibold uppercase tracking-wider transition-colors disabled:opacity-50">
                         {isPreviewing ? <Loader2 size={10} className="animate-spin" /> : <Monitor size={10} />} Run
                     </button>
                   )}
@@ -1152,9 +1254,9 @@ const Workspace: React.FC = () => {
                                                         >
                                                             <Download size={14} />
                                                         </button>
-                                                        {runnable && currentConversationId && (
+                                                        {runnable && (currentConversationId || ['html', 'jsx', 'tsx'].includes(ext)) && (
                                                             <button
-                                                                onClick={(e) => { e.stopPropagation(); handleRunPreview(); }}
+                                                                onClick={(e) => { e.stopPropagation(); handleRunPreview(block); }}
                                                                 disabled={isPreviewing}
                                                                 className="p-1.5 text-[var(--text-secondary)] hover:text-green-500 hover:bg-green-500/10 rounded-full transition-colors disabled:opacity-40"
                                                                 title="Run code"
@@ -1757,17 +1859,32 @@ const Workspace: React.FC = () => {
       </div>
 
       {/* TERMINAL PREVIEW MODAL */}
-      {previewOutput !== null && (
+      {(previewOutput !== null || previewHtml !== null) && (
         <div className="fixed inset-0 z-[250] flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
-            <div className="bg-gray-900 w-[95vw] sm:w-full max-w-2xl rounded-xl shadow-2xl border border-gray-700 flex flex-col overflow-hidden">
-                <div className="flex items-center justify-between px-3 py-2 bg-gray-800 border-b border-gray-700">
-                    <span className="text-xs font-mono text-green-400 flex items-center gap-2"><Monitor size={12} /> Execution Terminal</span>
-                    <button onClick={() => setPreviewOutput(null)} className="text-gray-400 hover:text-white transition-colors"><X size={14} /></button>
+            {previewHtml !== null ? (
+                <div className="bg-white dark:bg-gray-900 w-[95vw] sm:w-full max-w-5xl h-[82vh] rounded-xl shadow-2xl border border-gray-700 flex flex-col overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-gray-800 border-b border-gray-700">
+                        <span className="text-xs font-mono text-blue-400 flex items-center gap-2"><Globe size={12} /> Live Visual Preview</span>
+                        <button onClick={() => setPreviewHtml(null)} className="text-gray-400 hover:text-white transition-colors"><X size={14} /></button>
+                    </div>
+                    <iframe
+                        title="Live Visual Preview"
+                        srcDoc={previewHtml}
+                        sandbox="allow-scripts allow-modals allow-forms"
+                        className="w-full flex-1 bg-white border-0"
+                    />
                 </div>
-                <div className="p-3 bg-black min-h-[150px] max-h-[50vh] overflow-y-auto">
-                    <pre className="text-green-500 font-mono text-xs whitespace-pre-wrap">{previewOutput}</pre>
+            ) : (
+                <div className="bg-gray-900 w-[95vw] sm:w-full max-w-2xl rounded-xl shadow-2xl border border-gray-700 flex flex-col overflow-hidden">
+                    <div className="flex items-center justify-between px-3 py-2 bg-gray-800 border-b border-gray-700">
+                        <span className="text-xs font-mono text-green-400 flex items-center gap-2"><Monitor size={12} /> Execution Terminal</span>
+                        <button onClick={() => setPreviewOutput(null)} className="text-gray-400 hover:text-white transition-colors"><X size={14} /></button>
+                    </div>
+                    <div className="p-3 bg-black min-h-[150px] max-h-[50vh] overflow-y-auto">
+                        <pre className="text-green-500 font-mono text-xs whitespace-pre-wrap">{previewOutput}</pre>
+                    </div>
                 </div>
-            </div>
+            )}
         </div>
       )}
 
