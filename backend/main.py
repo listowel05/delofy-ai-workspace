@@ -55,7 +55,11 @@ app.add_middleware(
 
 
 from fastapi.staticfiles import StaticFiles
-os.makedirs("/opt/delofy_ai/uploads/profiles", exist_ok=True)
+UPLOAD_DIR = os.getenv(
+    "UPLOAD_DIR",
+    os.path.join(os.path.dirname(os.path.abspath(__file__)), "uploads"),
+)
+os.makedirs(os.path.join(UPLOAD_DIR, "profiles"), exist_ok=True)
 app.mount("/static", StaticFiles(directory="/opt/delofy_ai/uploads"), name="static")
 
 def sanitize_ai_output(text: str) -> str:
