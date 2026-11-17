@@ -11,5 +11,4 @@ python omniroute.py &
 cd ..
 
 # 3. Boot the main FastAPI Backend in the foreground on Render's assigned port
-cd backend
-uvicorn main:app --host 0.0.0.0 --port $PORT
+cd backend && uvicorn main:app --host 0.0.0.0 --port $PORT
