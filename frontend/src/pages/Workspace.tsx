@@ -144,7 +144,6 @@ const Workspace: React.FC = () => {
   const navigate = useNavigate();
   const [currentUser, setCurrentUser] = useState<any>(null);
 
-  // 1. Smart Chat Spinner Engine (Cycles text every 4 seconds while generating)
   useEffect(() => {
     let interval: ReturnType<typeof setInterval>;
     if (isGenerating) {
@@ -847,7 +846,7 @@ const Workspace: React.FC = () => {
       )}
 
       {/* RESPONSIVE SIDEBAR */}
-      <div className={`${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden'} fixed md:relative z-[150] md:z-50 w-[260px] h-full flex-shrink-0 transition-all duration-300 ease-in-out bg-[var(--bg-secondary)] border-r border-[var(--border-color)] flex flex-col ${isSidebarOpen ? 'overflow-visible' : 'overflow-hidden'}`}>
+      <div className={`${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-visible'} fixed md:relative z-[150] md:z-50 w-[260px] h-full flex-shrink-0 transition-all duration-300 ease-in-out bg-[var(--bg-secondary)] border-r border-[var(--border-color)] flex flex-col overflow-visible`}>
         
         {isSearchActive ? (
           <div className="h-12 px-3 flex items-center w-[260px] gap-2 bg-[var(--bg-secondary)] border-b border-[var(--border-color)] fade-in">
@@ -880,7 +879,7 @@ const Workspace: React.FC = () => {
           <button onClick={() => setIsCustomizeOpen(true)} className="w-full flex items-center gap-2 px-2 py-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] rounded-md transition-all duration-200 text-xs hover:bg-gray-200 dark:hover:bg-gray-800 hover:shadow-sm"><SlidersHorizontal size={14} /> <span>Customize</span></button>
         </div>
 
-        <div className="w-[260px] mt-2 flex flex-col flex-1 relative">
+        <div className="w-[260px] mt-2 flex flex-col flex-1 relative overflow-visible">
           
           {isMultiSelect ? (
             <div className="flex items-center justify-between px-3 mb-1 py-1 bg-blue-50/50 dark:bg-blue-900/20 rounded-md mx-2">
@@ -905,7 +904,7 @@ const Workspace: React.FC = () => {
               <Menu as="div" className="relative z-[9999]">
                 <Menu.Button className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
                 <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                  <Menu.Items className="absolute left-0 sm:left-full top-full sm:top-0 mt-2 sm:mt-0 sm:ml-2 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
+                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-0 top-full sm:top-0 mt-2 sm:mt-0 sm:mr-2 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
                     
                     <Menu.Item>{({ active }) => (<button onClick={() => setIsMultiSelect(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><CheckSquare size={12} /> Bulk Manage</button>)}</Menu.Item>
                     <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -953,7 +952,7 @@ const Workspace: React.FC = () => {
             </div>
           )}
           
-          <ul className="space-y-0.5 px-2 overflow-y-auto flex-1 pb-2 custom-scrollbar">
+          <ul className="space-y-0.5 px-2 overflow-y-auto flex-1 pb-2 custom-scrollbar overflow-visible">
             {filteredHistory.length === 0 ? (
                 <div className="text-[10px] text-[var(--text-secondary)] px-2 py-1">No recent chats</div>
             ) : (
@@ -961,7 +960,12 @@ const Workspace: React.FC = () => {
                     <li 
                       key={chat.id} 
                       onClick={() => !isMultiSelect && loadConversation(chat.id)}
-                      className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer ${
+                      onContextMenu={(e) => {
+                          e.preventDefault();
+                          setChatToMove(chat.id);
+                          setIsSelectProjectOpen(true);
+                      }}
+                      className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer relative overflow-visible ${
                           currentConversationId === chat.id 
                               ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30'
                               : 'text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)]'
@@ -982,45 +986,23 @@ const Workspace: React.FC = () => {
                           <span className={`flex-1 truncate ${chat.is_pinned ? 'font-medium text-blue-600 dark:text-blue-400' : ''}`}>{chat.is_pinned && '📌 '}{chat.title}</span>
                       )}
                       {!isMultiSelect && editingChatId !== chat.id && (
-                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'} transition-opacity`} onClick={e => e.stopPropagation()}>
-                              <Menu as="div" className="relative inline-block text-left">
+                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity`} onClick={e => e.stopPropagation()}>
+                              <Menu as="div" className="relative inline-block text-left overflow-visible">
                                   <Menu.Button className={`p-0.5 rounded transition-colors outline-none flex items-center justify-center ${currentConversationId === chat.id ? 'text-blue-600 hover:bg-blue-600/10' : 'text-[var(--text-secondary)] hover:bg-black/10'}`}>
                                       <MoreHorizontal size={14} />
                                   </Menu.Button>
                                   <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                                      <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[150] p-1 focus:outline-none">
+                                      <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none z-[99999]">
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { is_pinned: !chat.is_pinned }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>{chat.is_pinned ? 'Unpin' : 'Pin'}</span><span className="text-[9px] text-[var(--text-secondary)]">P</span></button>}</Menu.Item>
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Rename</span><span className="text-[9px] text-[var(--text-secondary)]">R</span></button>}</Menu.Item>
                                           
                                           {chat.project_id ? (
                                               <>
-                                                <Menu as="div" className="relative w-full">
-                                                  <Menu.Button className="w-full text-left">
-                                                      {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                                  </Menu.Button>
-                                                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                      {projects.filter(p => p.id !== chat.project_id).map(p => (
-                                                          <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                      ))}
-                                                  </Menu.Items>
-                                                </Menu>
+                                                <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span></button>}</Menu.Item>
                                                 <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
                                               </>
                                           ) : (
-                                              <Menu as="div" className="relative w-full">
-                                                <Menu.Button className="w-full text-left">
-                                                    {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                                </Menu.Button>
-                                                <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                    {projects.length === 0 ? (
-                                                        <div className="px-2 py-1.5 text-[10px] text-[var(--text-secondary)]">No projects available</div>
-                                                    ) : (
-                                                        projects.map(p => (
-                                                            <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                        ))
-                                                    )}
-                                                </Menu.Items>
-                                              </Menu>
+                                              <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span></button>}</Menu.Item>
                                           )}
 
                                           <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -1119,8 +1101,8 @@ const Workspace: React.FC = () => {
             
             {messages.length === 0 && (
               <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-                <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-blue-500/35 dark:bg-blue-600/30 blur-[90px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_8s_ease-in-out_infinite]"></div>
-                <div className="absolute top-[20%] -right-[10%] w-[40%] h-[60%] rounded-full bg-purple-500/35 dark:bg-purple-600/30 blur-[90px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_10s_ease-in-out_infinite_2s]"></div>
+                <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-blue-500/50 dark:bg-blue-600/40 blur-[80px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_8s_ease-in-out_infinite]"></div>
+                <div className="absolute top-[20%] -right-[10%] w-[40%] h-[60%] rounded-full bg-purple-500/50 dark:bg-purple-600/40 blur-[80px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_10s_ease-in-out_infinite_2s]"></div>
               </div>
             )}
 
@@ -1353,7 +1335,7 @@ const Workspace: React.FC = () => {
                 <div className="absolute left-2 bottom-2 z-20">
                   <Menu as="div" className="relative">
                     <Menu.Button className="p-1.5 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded transition-colors outline-none"><Plus size={18} /></Menu.Button>
-                    <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
+                    <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0 translate-y-2">
                       
                       <Menu.Items className="absolute bottom-full left-0 mb-2 w-52 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-visible focus:outline-none z-[150] p-1">
                         
@@ -1430,7 +1412,7 @@ const Workspace: React.FC = () => {
                       <span className="text-[var(--text-primary)]">{selectedModel}</span> 
                       <ChevronDown size={10} className="ml-0.5" />
                     </Menu.Button>
-                    <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
+                    <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0 translate-y-2">
                       <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                         <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
                         
@@ -1632,13 +1614,8 @@ const Workspace: React.FC = () => {
                         <textarea
                           value={prompt}
                           onChange={(e) => setPrompt(e.target.value)}
-                          onKeyDown={(e) => {
-                              if (e.key === 'Enter' && !e.shiftKey) { 
-                                  e.preventDefault(); 
-                                  handleSend(prompt, false, true); 
-                              }
-                          }}
-                          placeholder={`New session in ${projects.find(p => p.id === activeProjectId)?.name}`}
+                          onKeyDown={handleKeyDown}
+                          placeholder={selectedSkill ? `${selectedSkill} mode active...` : "Ask a question..."}
                           className="w-full bg-transparent text-[var(--text-primary)] text-base md:text-sm pl-10 pr-20 pt-4 pb-12 focus:outline-none resize-none min-h-[56px] max-h-[150px] overflow-y-auto rounded-2xl"
                           rows={1}
                           style={{ height: 'auto' }}
@@ -1655,7 +1632,7 @@ const Workspace: React.FC = () => {
                               <span className="text-[var(--text-primary)]">{selectedModel}</span> 
                               <ChevronDown size={10} className="ml-0.5" />
                             </Menu.Button>
-                            <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
+                            <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0 translate-y-2">
                               <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                                 <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
                                 
@@ -1703,7 +1680,7 @@ const Workspace: React.FC = () => {
                             chatHistory.filter(c => c.project_id === activeProjectId).map(chat => (
                                 <div 
                                     key={chat.id} 
-                                    onClick={() => loadConversation(chat.id)}
+                                    onClick={() => !isMultiSelect && loadConversation(chat.id)}
                                     className="flex items-center justify-between p-3 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors cursor-pointer group"
                                 >
                                     <span className={`text-sm text-[var(--text-primary)] font-medium ${chat.is_pinned ? 'text-blue-500' : ''}`}>{chat.is_pinned && '📌 '}{chat.title}</span>
@@ -1718,33 +1695,11 @@ const Workspace: React.FC = () => {
                                                 
                                                 {chat.project_id ? (
                                                     <>
-                                                      <Menu as="div" className="relative w-full">
-                                                        <Menu.Button className="w-full text-left">
-                                                            {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                                        </Menu.Button>
-                                                        <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                            {projects.filter(p => p.id !== chat.project_id).map(p => (
-                                                                <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                            ))}
-                                                        </Menu.Items>
-                                                      </Menu>
+                                                      <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span></button>}</Menu.Item>
                                                       <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
                                                     </>
                                                 ) : (
-                                                    <Menu as="div" className="relative w-full">
-                                                      <Menu.Button className="w-full text-left">
-                                                          {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                                      </Menu.Button>
-                                                      <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                          {projects.length === 0 ? (
-                                                              <div className="px-2 py-1.5 text-[10px] text-[var(--text-secondary)]">No projects available</div>
-                                                          ) : (
-                                                              projects.map(p => (
-                                                                  <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                              ))
-                                                          )}
-                                                      </Menu.Items>
-                                                    </Menu>
+                                                    <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span></button>}</Menu.Item>
                                                 )}
 
                                                 <div className="border-t border-[var(--border-color)] my-1"></div>
