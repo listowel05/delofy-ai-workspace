@@ -61,6 +61,7 @@ const Workspace: React.FC = () => {
   const [chatFilterStatus, setChatFilterStatus] = useState<'active' | 'archived' | 'all'>('active');
   const [chatSortBy, setChatSortBy] = useState<'last_activity' | 'date_created' | 'name'>('last_activity');
   const [chatGroupBy, setChatGroupBy] = useState<'none' | 'project' | 'date' | 'unread' | 'state' | 'custom'>('none');
+  const [activeFilterSubmenu, setActiveFilterSubmenu] = useState<'status' | 'groupby' | 'sortby' | null>(null);
   
   const [projects, setProjects] = useState<any[]>([]);
   const [isCreateProjectOpen, setIsCreateProjectOpen] = useState(false);
@@ -119,6 +120,8 @@ const Workspace: React.FC = () => {
   const [editTitle, setEditTitle] = useState('');
   const [isMultiSelect, setIsMultiSelect] = useState(false);
   const [selectedChats, setSelectedChats] = useState<Set<number>>(new Set());
+  const [chatActionMenu, setChatActionMenu] = useState<{ chat: {id: number, title: string, project_id: number | null, is_pinned: boolean}, top: number, left: number } | null>(null);
+  const longPressTriggeredRef = useRef(false);
   
   const [shareModal, setShareModal] = useState<{isOpen: boolean, chatId: number | null, title: string}>({isOpen: false, chatId: null, title: ''});
   const [copySuccess, setCopySuccess] = useState(false);
@@ -187,6 +190,48 @@ const Workspace: React.FC = () => {
   const chatScrollRef = useRef<HTMLElement>(null);
 
   const toggleSidebar = () => setIsSidebarOpen(!isSidebarOpen);
+
+  const openChatActionMenu = (
+    chat: {id: number, title: string, project_id: number | null, is_pinned: boolean},
+    anchorEl: HTMLElement | null,
+    clientX?: number,
+    clientY?: number
+  ) => {
+    const menuWidth = 192;
+    const menuHeight = 210;
+    let top = clientY ?? 120;
+    let left = clientX ?? 40;
+
+    if (anchorEl) {
+      const rect = anchorEl.getBoundingClientRect();
+      if (window.innerWidth >= 768) {
+        top = rect.top;
+        left = rect.right + 6;
+      } else {
+        top = rect.bottom + 4;
+        left = Math.max(12, Math.min(rect.right - menuWidth, window.innerWidth - menuWidth - 12));
+      }
+    } else {
+      left = Math.max(12, Math.min(left, window.innerWidth - menuWidth - 12));
+    }
+
+    if (top + menuHeight > window.innerHeight - 12) {
+      top = Math.max(12, window.innerHeight - menuHeight - 12);
+    }
+
+    setChatActionMenu({ chat, top, left });
+  };
+
+  useEffect(() => {
+    if (!chatActionMenu) return;
+    const closeMenu = () => setChatActionMenu(null);
+    window.addEventListener('click', closeMenu);
+    window.addEventListener('resize', closeMenu);
+    return () => {
+      window.removeEventListener('click', closeMenu);
+      window.removeEventListener('resize', closeMenu);
+    };
+  }, [chatActionMenu]);
 
   const handleLogout = () => {
     localStorage.removeItem('token');
@@ -846,7 +891,7 @@ const Workspace: React.FC = () => {
       )}
 
       {/* RESPONSIVE SIDEBAR */}
-      <div className={`${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-visible'} fixed md:relative z-[150] md:z-50 w-[260px] h-full flex-shrink-0 transition-all duration-300 ease-in-out bg-[var(--bg-secondary)] border-r border-[var(--border-color)] flex flex-col overflow-visible`}>
+      <div className={`${isSidebarOpen ? 'translate-x-0' : '-translate-x-full md:w-0 md:translate-x-0 md:overflow-hidden'} fixed md:relative z-[150] md:z-50 w-[260px] h-full flex-shrink-0 transition-all duration-300 ease-in-out bg-[var(--bg-secondary)] border-r border-[var(--border-color)] flex flex-col overflow-visible`}>
         
         {isSearchActive ? (
           <div className="h-12 px-3 flex items-center w-[260px] gap-2 bg-[var(--bg-secondary)] border-b border-[var(--border-color)] fade-in">
@@ -901,50 +946,80 @@ const Workspace: React.FC = () => {
                 {activeProjectId ? 'Project Chats' : 'Recents'}
               </span>
               
-              <Menu as="div" className="relative z-[99999]">
-                <Menu.Button className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
+              <Menu as="div" className="relative z-[9999]">
+                <Menu.Button onClick={() => setActiveFilterSubmenu(null)} className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
                 <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-0 top-full sm:top-0 mt-2 sm:mt-0 sm:mr-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[99999]">
+                  <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
                     
                     <Menu.Item>{({ active }) => (<button onClick={() => setIsMultiSelect(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><CheckSquare size={12} /> Bulk Manage</button>)}</Menu.Item>
                     <div className="border-t border-[var(--border-color)] my-1"></div>
                     
-                    <div className="relative group/status w-full">
-                      <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer">
+                    <div className="w-full">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveFilterSubmenu(activeFilterSubmenu === 'status' ? null : 'status');
+                        }}
+                        className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer"
+                      >
                         <span>Status</span>
-                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatFilterStatus} <ChevronRight size={12}/></span>
-                      </div>
-                      <div className="absolute right-0 sm:right-auto sm:left-[95%] top-full sm:top-0 mt-1 sm:mt-0 w-32 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 opacity-0 invisible group-hover/status:opacity-100 group-hover/status:visible transition-all duration-200 z-[10000]">
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('active'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Active {chatFilterStatus === 'active' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('archived'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Archived {chatFilterStatus === 'archived' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('all'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>All {chatFilterStatus === 'all' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                      </div>
+                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatFilterStatus} <ChevronRight size={12} className={`transition-transform ${activeFilterSubmenu === 'status' ? 'rotate-90' : ''}`}/></span>
+                      </button>
+                      {activeFilterSubmenu === 'status' && (
+                        <div className="mt-1 ml-2 pl-2 border-l border-[var(--border-color)] flex flex-col gap-0.5">
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('active'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Active {chatFilterStatus === 'active' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('archived'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Archived {chatFilterStatus === 'archived' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatFilterStatus('all'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>All {chatFilterStatus === 'all' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                        </div>
+                      )}
                     </div>
                     <div className="border-t border-[var(--border-color)] my-0.5 mx-2"></div>
                     
-                    <div className="relative group/groupby w-full">
-                      <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer">
+                    <div className="w-full">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveFilterSubmenu(activeFilterSubmenu === 'groupby' ? null : 'groupby');
+                        }}
+                        className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer"
+                      >
                         <span>Group by</span>
-                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatGroupBy} <ChevronRight size={12}/></span>
-                      </div>
-                      <div className="absolute right-0 sm:right-auto sm:left-[95%] top-full sm:top-0 mt-1 sm:mt-0 w-36 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 opacity-0 invisible group-hover/groupby:opacity-100 group-hover/groupby:visible transition-all duration-200 z-[10000]">
-                         {['date', 'unread', 'state', 'custom', 'none'].map(opt => (
-                             <Menu.Item key={opt}>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatGroupBy(opt as any); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md capitalize text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>{opt} {chatGroupBy === opt && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                         ))}
-                      </div>
+                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatGroupBy} <ChevronRight size={12} className={`transition-transform ${activeFilterSubmenu === 'groupby' ? 'rotate-90' : ''}`}/></span>
+                      </button>
+                      {activeFilterSubmenu === 'groupby' && (
+                        <div className="mt-1 ml-2 pl-2 border-l border-[var(--border-color)] flex flex-col gap-0.5">
+                           {['date', 'unread', 'state', 'custom', 'none'].map(opt => (
+                               <Menu.Item key={opt}>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatGroupBy(opt as any); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md capitalize text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>{opt} {chatGroupBy === opt && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                           ))}
+                        </div>
+                      )}
                     </div>
                     <div className="border-t border-[var(--border-color)] my-0.5 mx-2"></div>
                     
-                    <div className="relative group/sortby w-full">
-                      <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer">
+                    <div className="w-full">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.preventDefault();
+                          e.stopPropagation();
+                          setActiveFilterSubmenu(activeFilterSubmenu === 'sortby' ? null : 'sortby');
+                        }}
+                        className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-primary)] hover:bg-gray-500/5 cursor-pointer"
+                      >
                         <span>Sort by</span>
-                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatSortBy.replace('_', ' ')} <ChevronRight size={12}/></span>
-                      </div>
-                      <div className="absolute right-0 sm:right-auto sm:left-[95%] top-full sm:top-0 mt-1 sm:mt-0 w-36 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 opacity-0 invisible group-hover/sortby:opacity-100 group-hover/sortby:visible transition-all duration-200 z-[10000]">
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('name'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Name {chatSortBy === 'name' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('date_created'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Date created {chatSortBy === 'date_created' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                         <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('last_activity'); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Last activity {chatSortBy === 'last_activity' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
-                      </div>
+                        <span className="text-[var(--text-secondary)] flex items-center gap-1 capitalize">{chatSortBy.replace('_', ' ')} <ChevronRight size={12} className={`transition-transform ${activeFilterSubmenu === 'sortby' ? 'rotate-90' : ''}`}/></span>
+                      </button>
+                      {activeFilterSubmenu === 'sortby' && (
+                        <div className="mt-1 ml-2 pl-2 border-l border-[var(--border-color)] flex flex-col gap-0.5">
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('name'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Name {chatSortBy === 'name' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('date_created'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Date created {chatSortBy === 'date_created' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                           <Menu.Item>{({ active }) => <button onClick={(e) => { e.preventDefault(); setChatSortBy('last_activity'); setActiveFilterSubmenu(null); }} className={`w-full flex items-center justify-between px-2 py-1.5 text-xs rounded-md text-[var(--text-primary)] ${active ? 'bg-gray-500/5' : 'hover:bg-gray-500/5'}`}>Last activity {chatSortBy === 'last_activity' && <Check size={12} className="text-blue-500"/>}</button>}</Menu.Item>
+                        </div>
+                      )}
                     </div>
                   </Menu.Items>
                 </Transition>
@@ -952,20 +1027,48 @@ const Workspace: React.FC = () => {
             </div>
           )}
           
-          <ul className="space-y-0.5 px-2 overflow-y-auto flex-1 pb-2 custom-scrollbar overflow-visible">
+          <ul className="space-y-0.5 px-2 overflow-y-auto flex-1 pb-2 custom-scrollbar">
             {filteredHistory.length === 0 ? (
                 <div className="text-[10px] text-[var(--text-secondary)] px-2 py-1">No recent chats</div>
             ) : (
                 filteredHistory.map((chat) => (
                     <li 
                       key={chat.id} 
-                      onClick={() => !isMultiSelect && loadConversation(chat.id)}
+                      onClick={() => {
+                          if (longPressTriggeredRef.current) {
+                              longPressTriggeredRef.current = false;
+                              return;
+                          }
+                          if (!isMultiSelect) loadConversation(chat.id);
+                      }}
                       onContextMenu={(e) => {
                           e.preventDefault();
-                          setChatToMove(chat.id);
-                          setIsSelectProjectOpen(true);
+                          e.stopPropagation();
+                          openChatActionMenu(chat, e.currentTarget, e.clientX, e.clientY);
                       }}
-                      className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer relative overflow-visible ${
+                      onTouchStart={(e) => {
+                          longPressTriggeredRef.current = false;
+                          const targetEl = e.currentTarget;
+                          const touch = e.touches[0];
+                          const tx = touch?.clientX;
+                          const ty = touch?.clientY;
+                          const timer = setTimeout(() => {
+                              longPressTriggeredRef.current = true;
+                              openChatActionMenu(chat, targetEl, tx, ty);
+                          }, 500);
+                          (targetEl as any)._longPressTimer = timer;
+                      }}
+                      onTouchMove={(e) => {
+                          if ((e.currentTarget as any)._longPressTimer) {
+                              clearTimeout((e.currentTarget as any)._longPressTimer);
+                          }
+                      }}
+                      onTouchEnd={(e) => {
+                          if ((e.currentTarget as any)._longPressTimer) {
+                              clearTimeout((e.currentTarget as any)._longPressTimer);
+                          }
+                      }}
+                      className={`group select-none flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer relative ${
                           currentConversationId === chat.id 
                               ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30'
                               : 'text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)]'
@@ -983,43 +1086,26 @@ const Workspace: React.FC = () => {
                               <button onClick={(e) => { e.stopPropagation(); setEditingChatId(null); }} className="p-0.5 text-gray-500 hover:bg-gray-200 rounded"><X size={10}/></button>
                           </div>
                       ) : (
-                          <span 
-                            onContextMenu={(e) => {
-                              e.preventDefault();
-                              e.stopPropagation();
-                              setChatToMove(chat.id);
-                              setIsSelectProjectOpen(true);
-                            }}
-                            className={`flex-1 truncate ${chat.is_pinned ? 'font-medium text-blue-600 dark:text-blue-400' : ''}`}
-                          >
+                          <span className={`flex-1 truncate select-none ${chat.is_pinned ? 'font-medium text-blue-600 dark:text-blue-400' : ''}`}>
                             {chat.is_pinned && '📌 '}{chat.title}
                           </span>
                       )}
                       {!isMultiSelect && editingChatId !== chat.id && (
-                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity overflow-visible`} onClick={e => e.stopPropagation()}>
-                              <Menu as="div" className="relative inline-block text-left overflow-visible">
-                                  <Menu.Button className={`p-0.5 rounded transition-colors outline-none flex items-center justify-center ${currentConversationId === chat.id ? 'text-blue-600 hover:bg-blue-600/10' : 'text-[var(--text-secondary)] hover:bg-black/10'}`}>
-                                      <MoreHorizontal size={14} />
-                                  </Menu.Button>
-                                  <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                                      <Menu.Items className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none z-[99999]">
-                                          <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { is_pinned: !chat.is_pinned }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>{chat.is_pinned ? 'Unpin' : 'Pin'}</span><span className="text-[9px] text-[var(--text-secondary)]">P</span></button>}</Menu.Item>
-                                          <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Rename</span><span className="text-[9px] text-[var(--text-secondary)]">R</span></button>}</Menu.Item>
-                                          
-                                          {chat.project_id ? (
-                                              <>
-                                                <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span></button>}</Menu.Item>
-                                                <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
-                                              </>
-                                          ) : (
-                                              <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setChatToMove(chat.id); setIsSelectProjectOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span></button>}</Menu.Item>
-                                          )}
-
-                                          <div className="border-t border-[var(--border-color)] my-1"></div>
-                                          <Menu.Item>{({active}) => <button onClick={(e) => handleDeleteChat(chat.id, e)} className={`${active ? 'bg-red-50 dark:bg-red-900/10' : ''} text-red-500 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Delete</span><span className="text-[9px] text-red-400">D</span></button>}</Menu.Item>
-                                      </Menu.Items>
-                                  </Transition>
-                              </Menu>
+                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id || chatActionMenu?.chat.id === chat.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity`} onClick={e => e.stopPropagation()}>
+                              <button
+                                  type="button"
+                                  onClick={(e) => {
+                                      e.stopPropagation();
+                                      if (chatActionMenu?.chat.id === chat.id) {
+                                          setChatActionMenu(null);
+                                      } else {
+                                          openChatActionMenu(chat, e.currentTarget);
+                                      }
+                                  }}
+                                  className={`p-0.5 rounded transition-colors outline-none flex items-center justify-center ${currentConversationId === chat.id ? 'text-blue-600 hover:bg-blue-600/10' : 'text-[var(--text-secondary)] hover:bg-black/10'}`}
+                              >
+                                  <MoreHorizontal size={14} />
+                              </button>
                           </div>
                       )}
                     </li>
@@ -1080,6 +1166,89 @@ const Workspace: React.FC = () => {
         </div>
       </div>
 
+      {/* ROOT-LEVEL FLOATING CHAT HISTORY ACTION MENU (OVERRIDES WORKSPACE & SIDEBAR CLIPPING) */}
+      {chatActionMenu && (
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{ top: chatActionMenu.top, left: chatActionMenu.left }}
+          className="fixed w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none z-[99999]"
+        >
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              handleUpdateConversation(chatActionMenu.chat.id, { is_pinned: !chatActionMenu.chat.is_pinned });
+              setChatActionMenu(null);
+            }}
+            className="hover:bg-gray-500/5 text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+          >
+            <span>{chatActionMenu.chat.is_pinned ? 'Unpin' : 'Pin'}</span>
+            <span className="text-[9px] text-[var(--text-secondary)]">P</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setEditingChatId(chatActionMenu.chat.id);
+              setEditTitle(chatActionMenu.chat.title);
+              setChatActionMenu(null);
+            }}
+            className="hover:bg-gray-500/5 text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+          >
+            <span>Rename</span>
+            <span className="text-[9px] text-[var(--text-secondary)]">R</span>
+          </button>
+
+          {chatActionMenu.chat.project_id ? (
+            <>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  setChatToMove(chatActionMenu.chat.id);
+                  setIsSelectProjectOpen(true);
+                  setChatActionMenu(null);
+                }}
+                className="hover:bg-gray-500/5 text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+              >
+                <span>Change project</span>
+              </button>
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleUpdateConversation(chatActionMenu.chat.id, { remove_project: true });
+                  setChatActionMenu(null);
+                }}
+                className="hover:bg-gray-500/5 text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+              >
+                <span>Remove from project</span>
+              </button>
+            </>
+          ) : (
+            <button
+              onClick={(e) => {
+                e.stopPropagation();
+                setChatToMove(chatActionMenu.chat.id);
+                setIsSelectProjectOpen(true);
+                setChatActionMenu(null);
+              }}
+              className="hover:bg-gray-500/5 text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+            >
+              <span>Add to project</span>
+            </button>
+          )}
+
+          <div className="border-t border-[var(--border-color)] my-1"></div>
+          <button
+            onClick={(e) => {
+              handleDeleteChat(chatActionMenu.chat.id, e);
+              setChatActionMenu(null);
+            }}
+            className="hover:bg-red-50 dark:hover:bg-red-900/10 text-red-500 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors"
+          >
+            <span>Delete</span>
+            <span className="text-[9px] text-red-400">D</span>
+          </button>
+        </div>
+      )}
+
       {/* MAIN DUAL-PANE CONTAINER */}
       <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative">
         <div className="flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 bg-[var(--bg-primary)]">
@@ -1107,7 +1276,7 @@ const Workspace: React.FC = () => {
 
         {/* CONDITIONAL RENDER: CHAT UI */}
         {activeView === 'chat' && (
-          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FFFFFF] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
+          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FCFBFA] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
             
             {messages.length === 0 && (
               <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
@@ -1152,7 +1321,7 @@ const Workspace: React.FC = () => {
               </div>
             </header>
 
-            <main ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-8 flex flex-col z-10 relative scroll-smooth custom-scrollbar">
+            <main ref={chatScrollRef} className="flex-1 min-h-0 overflow-y-auto overscroll-contain p-3 sm:p-6 flex flex-col z-10 relative scroll-smooth custom-scrollbar">
               {messages.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center fade-in">
                   <div className="text-center space-y-2">
@@ -1161,18 +1330,18 @@ const Workspace: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="w-full max-w-full mx-0 flex flex-col gap-5 pb-4 px-2 sm:px-6 fade-in">
+                <div className="w-full max-w-full mx-0 flex flex-col gap-5 pb-4 fade-in">
                   {messages.map((msg, index) => (
                     <div key={index} className={`group flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start w-full'}`}>
                       
-                      <div className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start items-start'}`}>
+                      <div className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'flex-col items-start'}`}>
                           {msg.role === 'ai' && (
-                          <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mr-3 mt-1">
+                          <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mb-1.5">
                               <img src={theme === 'dark' ? '/logo darkmode.png' : '/logo whitemode.png'} alt="AI" className="w-4 h-4 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.parentElement!.innerHTML = '<span class="text-[10px] font-serif font-bold">D</span>'; }} />
                           </div>
                           )}
                           
-                          <div className={`max-w-[95%] sm:max-w-[90%] min-w-0 overflow-hidden ${msg.role === 'user' ? 'bg-black/5 dark:bg-white/10 text-[var(--text-primary)] rounded-2xl rounded-tr-sm backdrop-blur-sm' : 'bg-transparent text-[var(--text-primary)] rounded-2xl rounded-tl-sm w-full'}`}>
+                          <div className={`max-w-[95%] sm:max-w-[90%] min-w-0 overflow-hidden ${msg.role === 'user' ? 'bg-black/5 dark:bg-white/10 text-[var(--text-primary)] rounded-2xl rounded-tr-sm backdrop-blur-sm' : 'bg-transparent border border-[var(--border-color)] text-[var(--text-primary)] rounded-2xl rounded-tl-sm'}`}>
                             
                             {msg.attachment && (
                               <div className="flex items-center gap-2 p-1.5 bg-blue-500/10 border border-blue-500/20 rounded mb-2">
@@ -1194,7 +1363,7 @@ const Workspace: React.FC = () => {
                                     <div className="text-sm leading-relaxed whitespace-pre-wrap px-4 py-2.5">{msg.content}</div>
                                 )
                             ) : (
-                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-0 text-left w-full">
+                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-4 text-left">
                                     {parseMessageContent(msg.content).map((block: any, bi: number) => {
                                         if (block.type === 'text') {
                                             return (
@@ -1290,7 +1459,7 @@ const Workspace: React.FC = () => {
                       
                       {/* ACTION BUTTONS */}
                       {msg.role === 'ai' && (
-                          <div className="opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 mt-2 ml-9 text-[var(--text-secondary)]">
+                          <div className="opacity-100 lg:opacity-0 group-hover:opacity-100 transition-opacity flex items-center gap-1 mt-2 ml-1 text-[var(--text-secondary)]">
                               <button onClick={() => handleCopyMessage(msg.content, index)} className="p-1.5 hover:bg-black/5 dark:hover:bg-white/10 hover:text-[var(--text-primary)] rounded-full transition-colors" title="Copy">
                                   {copiedMessageId === index ? <Check size={14} className="text-green-500" /> : <Copy size={14} strokeWidth={1.5} />}
                               </button>
