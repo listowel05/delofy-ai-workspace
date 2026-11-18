@@ -90,6 +90,7 @@ const Workspace: React.FC = () => {
   const [isHelpOpen, setIsHelpOpen] = useState(false);
   const [isCustomizeOpen, setIsCustomizeOpen] = useState(false); 
   const [isDesignSystemOpen, setIsDesignSystemOpen] = useState(false); 
+  const [isAgentSkillsOpen, setIsAgentSkillsOpen] = useState(false);
   
   const [messages, setMessages] = useState<Message[]>([]);
   const [isGenerating, setIsGenerating] = useState(false);
@@ -164,7 +165,6 @@ const Workspace: React.FC = () => {
       setCurrentUser(res.data);
     } catch (error: any) {
       console.error("Failed to fetch user");
-      // STRICT ROUTE GUARD: If backend says unauthorized, kick them out.
       localStorage.removeItem('token');
       localStorage.removeItem('currentConversationId');
       navigate('/login');
@@ -174,7 +174,6 @@ const Workspace: React.FC = () => {
   };
 
   useEffect(() => {
-    // STRICT ROUTE GUARD: Check immediately before even trying to fetch
     const token = localStorage.getItem('token');
     if (!token) {
       navigate('/login');
@@ -403,7 +402,6 @@ const Workspace: React.FC = () => {
     e?.stopPropagation();
     const ext = (filename.split('.').pop() || 'txt').toLowerCase();
 
-    // 1. Try the backend sandbox
     if (currentConversationId) {
       try {
         const response = await api.post('/download-sandbox',
@@ -421,7 +419,6 @@ const Workspace: React.FC = () => {
       } catch { /* fall through */ }
     }
 
-    // 2. For binary/exportable formats, use the /export-file endpoint
     if (['pdf', 'docx', 'csv'].includes(ext)) {
       try {
         const response = await api.post('/export-file',
@@ -448,7 +445,6 @@ const Workspace: React.FC = () => {
         let errorMsg = err.response?.data?.detail || err.message || "Server failed to generate the file.";
         alert(`${errorMsg}. Downloading raw text instead.`);
         
-        // Fallback: download as text file instead of corrupt PDF
         const fallbackBlob = new Blob([code], { type: 'text/plain' });
         const fallbackUrl = window.URL.createObjectURL(fallbackBlob);
         const fallbackLink = document.createElement('a');
@@ -462,7 +458,6 @@ const Workspace: React.FC = () => {
       }
     }
 
-    // 3. Direct blob download for everything else
     const blob = new Blob([code], { type: 'text/plain' });
     const url = window.URL.createObjectURL(blob);
     const link = document.createElement('a');
@@ -663,36 +658,25 @@ const Workspace: React.FC = () => {
     if(currentUser !== null) setGreeting(getDynamicGreeting());
   }, [currentUser]);
 
-  // Scroll ONLY the chat list to the bottom. scrollIntoView() scrolls every
-  // scrollable ancestor too, which on iOS shoves the whole app (header + the
-  // top of the chat) off-screen.
   useEffect(() => {
     const el = chatScrollRef.current;
     if (el) el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [messages, isGenerating]);
 
-  // MOBILE VIEWPORT FIX
-  // iOS keeps the layout viewport at full height when the keyboard opens and
-  // pans the page instead, which hides the header / previous messages and
-  // clips the input behind browser toolbars (100vh includes the toolbar area).
-  // Track the *visual* viewport and size/position the app to exactly that.
   useEffect(() => {
     const vv = window.visualViewport;
     const docEl = document.documentElement;
     const body = document.body;
 
     const apply = () => {
-      // Skip while the user is pinch-zooming so the app doesn't resize.
       if (vv && vv.scale > 1.01) return;
       const height = vv ? vv.height : window.innerHeight;
       const top = vv ? vv.offsetTop : 0;
       docEl.style.setProperty('--app-h', `${height}px`);
       docEl.style.setProperty('--app-top', `${top}px`);
-      // Undo any page scroll iOS applied to reveal the focused input.
       if (window.scrollX !== 0 || window.scrollY !== 0) window.scrollTo(0, 0);
     };
 
-    // The app manages its own scrolling; the page itself must never scroll.
     const prev = {
       htmlOverflow: docEl.style.overflow,
       bodyOverflow: body.style.overflow,
@@ -921,7 +905,7 @@ const Workspace: React.FC = () => {
               <Menu as="div" className="relative z-[9999]">
                 <Menu.Button className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
                 <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                  <Menu.Items className="absolute left-4 sm:left-full top-full sm:top-0 mt-2 sm:mt-0 sm:ml-2 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
+                  <Menu.Items className="absolute left-0 sm:left-full top-full sm:top-0 mt-2 sm:mt-0 sm:ml-2 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
                     
                     <Menu.Item>{({ active }) => (<button onClick={() => setIsMultiSelect(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><CheckSquare size={12} /> Bulk Manage</button>)}</Menu.Item>
                     <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -1004,22 +988,41 @@ const Workspace: React.FC = () => {
                                       <MoreHorizontal size={14} />
                                   </Menu.Button>
                                   <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                                      <Menu.Items className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[150] p-1 focus:outline-none">
+                                      <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[150] p-1 focus:outline-none">
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { is_pinned: !chat.is_pinned }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>{chat.is_pinned ? 'Unpin' : 'Pin'}</span><span className="text-[9px] text-[var(--text-secondary)]">P</span></button>}</Menu.Item>
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Rename</span><span className="text-[9px] text-[var(--text-secondary)]">R</span></button>}</Menu.Item>
                                           
-                                          <Menu as="div" className="relative w-full">
-                                            <Menu.Button className="w-full text-left">
-                                                {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                            </Menu.Button>
-                                            <Menu.Items className="absolute right-full top-0 mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                {projects.filter(p => p.id !== activeProjectId).map(p => (
-                                                    <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                ))}
-                                            </Menu.Items>
-                                          </Menu>
-                                          
-                                          <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
+                                          {chat.project_id ? (
+                                              <>
+                                                <Menu as="div" className="relative w-full">
+                                                  <Menu.Button className="w-full text-left">
+                                                      {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
+                                                  </Menu.Button>
+                                                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
+                                                      {projects.filter(p => p.id !== chat.project_id).map(p => (
+                                                          <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
+                                                      ))}
+                                                  </Menu.Items>
+                                                </Menu>
+                                                <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
+                                              </>
+                                          ) : (
+                                              <Menu as="div" className="relative w-full">
+                                                <Menu.Button className="w-full text-left">
+                                                    {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
+                                                </Menu.Button>
+                                                <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
+                                                    {projects.length === 0 ? (
+                                                        <div className="px-2 py-1.5 text-[10px] text-[var(--text-secondary)]">No projects available</div>
+                                                    ) : (
+                                                        projects.map(p => (
+                                                            <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
+                                                        ))
+                                                    )}
+                                                </Menu.Items>
+                                              </Menu>
+                                          )}
+
                                           <div className="border-t border-[var(--border-color)] my-1"></div>
                                           <Menu.Item>{({active}) => <button onClick={(e) => handleDeleteChat(chat.id, e)} className={`${active ? 'bg-red-50 dark:bg-red-900/10' : ''} text-red-500 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Delete</span><span className="text-[9px] text-red-400">D</span></button>}</Menu.Item>
                                       </Menu.Items>
@@ -1053,14 +1056,12 @@ const Workspace: React.FC = () => {
                 <div className="p-1">
                   <Menu.Item>{({ active }) => (<button onClick={() => setIsSettingsOpen(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><Settings size={12} /> Settings</button>)}</Menu.Item>
                   
-                  {/* GET HELP - DIRECT BUTTON TO WIDGET */}
                   <Menu.Item>{({ active }) => (
                     <button onClick={() => setIsHelpOpen(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}>
                       <div className="flex items-center gap-2"><CircleHelp size={12} /> Get help</div>
                     </button>
                   )}</Menu.Item>
 
-                  {/* LEARN MORE SUBMENU */}
                   <div className="relative group/learn">
                     <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)] cursor-pointer">
                       <div className="flex items-center gap-2"><Library size={12} /> Learn more</div> <ChevronRight size={12} />
@@ -1089,7 +1090,7 @@ const Workspace: React.FC = () => {
 
       {/* MAIN DUAL-PANE CONTAINER */}
       <div className="flex-1 flex min-w-0 min-h-0 overflow-hidden relative">
-        <div className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-[var(--bg-primary)] z-10 transition-all duration-300">
+        <div className="flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 bg-[var(--bg-primary)]">
         
         {/* UNIVERSAL MOBILE HEADER */}
         <header className="md:hidden h-12 flex items-center justify-between px-4 z-20 border-b border-[var(--border-color)] bg-[var(--bg-primary)] flex-shrink-0">
@@ -1114,12 +1115,14 @@ const Workspace: React.FC = () => {
 
         {/* CONDITIONAL RENDER: CHAT UI */}
         {activeView === 'chat' && (
-          <div className="flex-1 min-w-0 min-h-0 flex flex-col relative bg-[var(--bg-primary)] z-10 transition-all duration-300">
+          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FAF8F5] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
             
-            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
-              <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-blue-500/10 dark:bg-blue-600/10 blur-[100px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_8s_ease-in-out_infinite]"></div>
-              <div className="absolute top-[20%] -right-[10%] w-[40%] h-[60%] rounded-full bg-purple-500/10 dark:bg-purple-600/10 blur-[100px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_10s_ease-in-out_infinite_2s]"></div>
-            </div>
+            {messages.length === 0 && (
+              <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+                <div className="absolute -top-[10%] -left-[10%] w-[50%] h-[50%] rounded-full bg-blue-500/35 dark:bg-blue-600/30 blur-[90px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_8s_ease-in-out_infinite]"></div>
+                <div className="absolute top-[20%] -right-[10%] w-[40%] h-[60%] rounded-full bg-purple-500/35 dark:bg-purple-600/30 blur-[90px] mix-blend-multiply dark:mix-blend-screen animate-[pulse_10s_ease-in-out_infinite_2s]"></div>
+              </div>
+            )}
 
             {/* DESKTOP HEADER (Hidden on mobile) */}
             <header className="hidden md:flex h-12 items-center justify-between px-3 z-10 relative border-b border-[var(--border-color)] bg-[var(--bg-primary)]">
@@ -1367,31 +1370,31 @@ const Workspace: React.FC = () => {
                         <div className="border-t border-[var(--border-color)] my-1"></div>
                         
                         <div className="relative group/skill">
-                          <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)] cursor-pointer">
-                            <div className="flex items-center gap-2"><BrainCircuit size={12} /> Agent Skills</div> <ChevronRight size={12} />
+                          <div onClick={() => setIsAgentSkillsOpen(!isAgentSkillsOpen)} className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)] cursor-pointer">
+                            <div className="flex items-center gap-2"><BrainCircuit size={12} /> Agent Skills</div> <ChevronRight size={12} className={`transition-transform ${isAgentSkillsOpen ? 'rotate-90' : ''}`} />
                           </div>
-                          <div className="absolute left-0 sm:left-[95%] bottom-full sm:bottom-auto sm:top-0 mb-2 sm:mb-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-hidden z-[100] p-1 opacity-0 invisible group-hover/skill:opacity-100 group-hover/skill:visible transition-all duration-200">
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Full Stack Architect')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Code2 size={12} /> Full Stack</div>{selectedSkill === 'Full Stack Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Database Architect')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Library size={12} /> Database</div>{selectedSkill === 'Database Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Code Debugger')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Settings size={12} /> Debugger</div>{selectedSkill === 'Code Debugger' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Ghostwriter (Human English)')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Sparkles size={12} /> Ghostwriter</div>{selectedSkill === 'Ghostwriter (Human English)' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Insights Analyst')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><FileCode2 size={12} /> Insights</div>{selectedSkill === 'Insights Analyst' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('God Mode')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Zap size={12} /> God Mode</div>{selectedSkill === 'God Mode' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                            <div className="border-t border-[var(--border-color)] my-1"></div>
-                            <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill(null)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><Settings size={12} /> Clear Skill</button>)}</Menu.Item>
-                          </div>
+                          {(isAgentSkillsOpen || true) && (
+                            <div className={`absolute left-0 sm:left-[95%] bottom-full sm:bottom-auto sm:top-0 mb-2 sm:mb-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-hidden z-[100] p-1 ${isAgentSkillsOpen ? 'opacity-100 visible' : 'opacity-0 invisible sm:group-hover/skill:opacity-100 sm:group-hover/skill:visible'} transition-all duration-200`}>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Full Stack Architect'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Code2 size={12} /> Full Stack</div>{selectedSkill === 'Full Stack Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Database Architect'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Library size={12} /> Database</div>{selectedSkill === 'Database Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Code Debugger'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Settings size={12} /> Debugger</div>{selectedSkill === 'Code Debugger' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Ghostwriter (Human English)'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Sparkles size={12} /> Ghostwriter</div>{selectedSkill === 'Ghostwriter (Human English)' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Insights Analyst'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><FileCode2 size={12} /> Insights</div>{selectedSkill === 'Insights Analyst' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('God Mode'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Zap size={12} /> God Mode</div>{selectedSkill === 'God Mode' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                              <div className="border-t border-[var(--border-color)] my-1"></div>
+                              <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill(null); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><Settings size={12} /> Clear Skill</button>)}</Menu.Item>
+                            </div>
+                          )}
                         </div>
 
                         <div className="border-t border-[var(--border-color)] my-1"></div>
                         
-                        {/* DESIGN SYSTEM BUTTON */}
                         <Menu.Item>{({ active, close }) => (
                           <button onClick={(e) => { e.preventDefault(); close(); setIsDesignSystemOpen(true); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}>
                             <div className="flex items-center gap-2"><Palette size={12} /> Design System</div> <ChevronRight size={12} />
                           </button>
                         )}</Menu.Item>
                         
-                        {/* MEMORY TOGGLE BUTTON */}
                         <Menu.Item>{({ active }) => (
                           <button onClick={(e) => { e.preventDefault(); setIsMemoryEnabled(!isMemoryEnabled); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}>
                             <div className="flex items-center gap-2"><Library size={12} /> Memory</div> 
@@ -1431,7 +1434,6 @@ const Workspace: React.FC = () => {
                       <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                         <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
                         
-                        {/* FIRST FIX IS RIGHT HERE */}
                         <Menu.Item>{({ active }) => (
                           <button 
                             onClick={() => {
@@ -1459,7 +1461,7 @@ const Workspace: React.FC = () => {
 
                   <div className="flex items-center gap-1">
                       <button onClick={handleVoiceTyping} className={`p-1.5 rounded transition-colors ${isListening ? 'text-red-500 bg-red-500/10' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10'}`}><Mic size={14} /></button>
-                      <button onClick={() => handleSend()} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
+                      <button onClick={() => handleSend(prompt, false, true)} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
                         {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       </button>
                   </div>
@@ -1606,19 +1608,21 @@ const Workspace: React.FC = () => {
                                         <Menu.Item>{({ active, close }) => (<button onClick={(e) => { e.preventDefault(); close(); setTimeout(() => document.getElementById('file-upload')?.click(), 100); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><div className="flex items-center gap-2"><Paperclip size={12} /> Upload File</div></button>)}</Menu.Item>
                                         <div className="border-t border-[var(--border-color)] my-1"></div>
                                         <div className="relative group/skill">
-                                            <div className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)] cursor-pointer">
-                                                <div className="flex items-center gap-2"><BrainCircuit size={12} /> Agent Skills</div> <ChevronRight size={12} />
+                                            <div onClick={() => setIsAgentSkillsOpen(!isAgentSkillsOpen)} className="w-full flex items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors text-[var(--text-secondary)] hover:bg-gray-500/5 hover:text-[var(--text-primary)] cursor-pointer">
+                                                <div className="flex items-center gap-2"><BrainCircuit size={12} /> Agent Skills</div> <ChevronRight size={12} className={`transition-transform ${isAgentSkillsOpen ? 'rotate-90' : ''}`} />
                                             </div>
-                                            <div className="absolute left-0 sm:left-[95%] bottom-full sm:bottom-auto sm:top-0 mb-2 sm:mb-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-hidden z-[100] p-1 opacity-0 invisible group-hover/skill:opacity-100 group-hover/skill:visible transition-all duration-200">
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Full Stack Architect')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Code2 size={12} /> Full Stack</div>{selectedSkill === 'Full Stack Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Database Architect')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Library size={12} /> Database</div>{selectedSkill === 'Database Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Code Debugger')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Settings size={12} /> Debugger</div>{selectedSkill === 'Code Debugger' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Ghostwriter (Human English)')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Sparkles size={12} /> Ghostwriter</div>{selectedSkill === 'Ghostwriter (Human English)' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('Insights Analyst')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><FileCode2 size={12} /> Insights</div>{selectedSkill === 'Insights Analyst' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill('God Mode')} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Zap size={12} /> God Mode</div>{selectedSkill === 'God Mode' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                            {(isAgentSkillsOpen || true) && (
+                                              <div className={`absolute left-0 sm:left-[95%] bottom-full sm:bottom-auto sm:top-0 mb-2 sm:mb-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-hidden z-[100] p-1 ${isAgentSkillsOpen ? 'opacity-100 visible' : 'opacity-0 invisible sm:group-hover/skill:opacity-100 sm:group-hover/skill:visible'} transition-all duration-200`}>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Full Stack Architect'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Code2 size={12} /> Full Stack</div>{selectedSkill === 'Full Stack Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Database Architect'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Library size={12} /> Database</div>{selectedSkill === 'Database Architect' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Code Debugger'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Settings size={12} /> Debugger</div>{selectedSkill === 'Code Debugger' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Ghostwriter (Human English)'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Sparkles size={12} /> Ghostwriter</div>{selectedSkill === 'Ghostwriter (Human English)' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('Insights Analyst'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><FileCode2 size={12} /> Insights</div>{selectedSkill === 'Insights Analyst' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill('God Mode'); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-[10px] transition-colors`}><div className="flex items-center gap-2"><Zap size={12} /> God Mode</div>{selectedSkill === 'God Mode' && <Check size={12} className="text-purple-500" />}</button>)}</Menu.Item>
                                                 <div className="border-t border-[var(--border-color)] my-1"></div>
-                                                <Menu.Item>{({ active }) => (<button onClick={() => setSelectedSkill(null)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><Settings size={12} /> Clear Skill</button>)}</Menu.Item>
-                                            </div>
+                                                <Menu.Item>{({ active }) => (<button onClick={() => { setSelectedSkill(null); setIsAgentSkillsOpen(false); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><Settings size={12} /> Clear Skill</button>)}</Menu.Item>
+                                              </div>
+                                            )}
                                         </div>
                                     </Menu.Items>
                                 </Transition>
@@ -1655,7 +1659,6 @@ const Workspace: React.FC = () => {
                               <Menu.Items className="absolute bottom-full left-0 mb-2 w-64 rounded-xl bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 shadow-2xl ring-1 ring-black/5 overflow-hidden focus:outline-none z-50 p-1">
                                 <Menu.Item>{({ active }) => (<button onClick={() => setSelectedModel('Delofy Plus 4.0')} className={`${active ? 'bg-gray-500/5' : ''} group flex flex-col w-full rounded-md px-2 py-1.5 text-left transition-colors`}><div className="flex items-center justify-between w-full"><span className="text-xs font-medium text-[var(--text-primary)]">Delofy Plus 4.0</span>{selectedModel === 'Delofy Plus 4.0' && <Sparkles size={12} className="text-blue-500" />}</div></button>)}</Menu.Item>
                                 
-                                {/* SECOND FIX IS RIGHT HERE */}
                                 <Menu.Item>{({ active }) => (
                                   <button 
                                     onClick={() => {
@@ -1709,22 +1712,41 @@ const Workspace: React.FC = () => {
                                             <MoreHorizontal size={14} />
                                         </Menu.Button>
                                         <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                                            <Menu.Items className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[150] p-1 focus:outline-none">
+                                            <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[150] p-1 focus:outline-none">
                                                 <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { is_pinned: !chat.is_pinned }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>{chat.is_pinned ? 'Unpin' : 'Pin'}</span><span className="text-[9px] text-[var(--text-secondary)]">P</span></button>}</Menu.Item>
                                                 <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Rename</span><span className="text-[9px] text-[var(--text-secondary)]">R</span></button>}</Menu.Item>
                                                 
-                                                <Menu as="div" className="relative w-full">
-                                                  <Menu.Button className="w-full text-left">
-                                                      {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
-                                                  </Menu.Button>
-                                                  <Menu.Items className="absolute right-full top-0 mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
-                                                      {projects.filter(p => p.id !== activeProjectId).map(p => (
-                                                          <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
-                                                      ))}
-                                                  </Menu.Items>
-                                                </Menu>
-                                                
-                                                <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
+                                                {chat.project_id ? (
+                                                    <>
+                                                      <Menu as="div" className="relative w-full">
+                                                        <Menu.Button className="w-full text-left">
+                                                            {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Change project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
+                                                        </Menu.Button>
+                                                        <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
+                                                            {projects.filter(p => p.id !== chat.project_id).map(p => (
+                                                                <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
+                                                            ))}
+                                                        </Menu.Items>
+                                                      </Menu>
+                                                      <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { remove_project: true }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Remove from project</span></button>}</Menu.Item>
+                                                    </>
+                                                ) : (
+                                                    <Menu as="div" className="relative w-full">
+                                                      <Menu.Button className="w-full text-left">
+                                                          {({active}) => <button className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Add to project</span><ChevronRight size={10} className="text-[var(--text-secondary)]"/></button>}
+                                                      </Menu.Button>
+                                                      <Menu.Items className="absolute left-0 sm:left-auto sm:right-full top-full sm:top-0 mt-1 sm:mt-0 mr-0 sm:mr-1 w-40 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl z-[200] p-1">
+                                                          {projects.length === 0 ? (
+                                                              <div className="px-2 py-1.5 text-[10px] text-[var(--text-secondary)]">No projects available</div>
+                                                          ) : (
+                                                              projects.map(p => (
+                                                                  <Menu.Item key={p.id}>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { project_id: p.id }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center rounded-md px-2 py-1.5 text-xs truncate transition-colors`}>{p.name}</button>}</Menu.Item>
+                                                              ))
+                                                          )}
+                                                      </Menu.Items>
+                                                    </Menu>
+                                                )}
+
                                                 <div className="border-t border-[var(--border-color)] my-1"></div>
                                                 <Menu.Item>{({active}) => <button onClick={(e) => handleDeleteChat(chat.id, e)} className={`${active ? 'bg-red-50 dark:bg-red-900/10' : ''} text-red-500 flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Delete</span><span className="text-[9px] text-red-400">D</span></button>}</Menu.Item>
                                             </Menu.Items>
