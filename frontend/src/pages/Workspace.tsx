@@ -1622,7 +1622,7 @@ const Workspace: React.FC = () => {
 
                   <div className="flex items-center gap-1">
                       <button onClick={handleVoiceTyping} className={`p-1.5 rounded transition-colors ${isListening ? 'text-red-500 bg-red-500/10' : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10'}`}><Mic size={14} /></button>
-                      <button onClick={() => handleSend(prompt, false, true)} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
+                      <button onClick={() => handleSend()} disabled={(!prompt.trim() && !uploadedFile) || isGenerating} className="p-1.5 bg-[var(--text-primary)] text-[var(--bg-secondary)] rounded hover:opacity-90 transition-opacity disabled:opacity-20 flex items-center justify-center">
                         {isGenerating ? <Loader2 size={14} className="animate-spin" /> : <Send size={14} />}
                       </button>
                   </div>
