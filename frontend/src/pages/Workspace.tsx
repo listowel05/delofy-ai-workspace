@@ -904,7 +904,7 @@ const Workspace: React.FC = () => {
               <Menu as="div" className="relative z-[9999]">
                 <Menu.Button className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
                 <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-0 top-full sm:top-0 mt-2 sm:mt-0 sm:mr-2 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
+                  <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full sm:top-0 mt-2 sm:mt-0 sm:ml-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
                     
                     <Menu.Item>{({ active }) => (<button onClick={() => setIsMultiSelect(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><CheckSquare size={12} /> Bulk Manage</button>)}</Menu.Item>
                     <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -964,6 +964,18 @@ const Workspace: React.FC = () => {
                           e.preventDefault();
                           setChatToMove(chat.id);
                           setIsSelectProjectOpen(true);
+                      }}
+                      onTouchStart={(e) => {
+                          const timer = setTimeout(() => {
+                              setChatToMove(chat.id);
+                              setIsSelectProjectOpen(true);
+                          }, 600);
+                          (e.currentTarget as any)._longPressTimer = timer;
+                      }}
+                      onTouchEnd={(e) => {
+                          if ((e.currentTarget as any)._longPressTimer) {
+                              clearTimeout((e.currentTarget as any)._longPressTimer);
+                          }
                       }}
                       className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer relative overflow-visible ${
                           currentConversationId === chat.id 
@@ -1097,7 +1109,7 @@ const Workspace: React.FC = () => {
 
         {/* CONDITIONAL RENDER: CHAT UI */}
         {activeView === 'chat' && (
-          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FAF8F5] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
+          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FCFBFA] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
             
             {messages.length === 0 && (
               <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
@@ -1184,7 +1196,7 @@ const Workspace: React.FC = () => {
                                     <div className="text-sm leading-relaxed whitespace-pre-wrap px-4 py-2.5">{msg.content}</div>
                                 )
                             ) : (
-                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-4">
+                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-4 text-left">
                                     {parseMessageContent(msg.content).map((block: any, bi: number) => {
                                         if (block.type === 'text') {
                                             return (
@@ -1198,13 +1210,13 @@ const Workspace: React.FC = () => {
                                                             </div>
                                                         ),
                                                         thead: ({node, ...props}) => <thead className="bg-gray-50/50 dark:bg-gray-800/50 border-b border-[var(--border-color)]" {...props} />,
-                                                        th: ({node, ...props}) => <th className="px-4 py-3 font-semibold text-[var(--text-primary)]" {...props} />,
-                                                        td: ({node, ...props}) => <td className="px-4 py-3 border-b border-[var(--border-color)] last:border-0 text-[var(--text-secondary)]" {...props} />,
-                                                        tr: ({node, ...props}) => <tr className="hover:bg-gray-50/30 dark:hover:bg-gray-800/30 transition-colors" {...props} />,
-                                                        p: ({node, ...props}) => <p className="mb-2 last:mb-0 leading-relaxed" {...props} />,
-                                                        ul: ({node, ...props}) => <ul className="list-disc pl-4 mb-2 space-y-1" {...props} />,
-                                                        ol: ({node, ...props}) => <ol className="list-decimal pl-4 mb-2 space-y-1" {...props} />,
-                                                        li: ({node, ...props}) => <li className="pl-1" {...props} />
+                                                        th: ({node, ...props}) => <th className="px-4 py-3 font-semibold text-[var(--text-primary)] text-left" {...props} />,
+                                                        td: ({node, ...props}) => <td className="px-4 py-3 border-b border-[var(--border-color)] last:border-0 text-[var(--text-secondary)] text-left" {...props} />,
+                                                        tr: ({node, ...props}) => <tr className="hover:bg-gray-50/30 dark:hover:bg-gray-800/30 transition-colors text-left" {...props} />,
+                                                        p: ({node, ...props}) => <p className="mb-2 last:mb-0 leading-relaxed text-left" {...props} />,
+                                                        ul: ({node, ...props}) => <ul className="list-disc pl-4 mb-2 space-y-1 text-left" {...props} />,
+                                                        ol: ({node, ...props}) => <ol className="list-decimal pl-4 mb-2 space-y-1 text-left" {...props} />,
+                                                        li: ({node, ...props}) => <li className="pl-1 text-left" {...props} />
                                                     }}
                                                 >
                                                     {block.content}
@@ -1215,12 +1227,12 @@ const Workspace: React.FC = () => {
                                             const ext = (block.filename.split('.').pop() || 'txt').toLowerCase();
                                             const runnable = ['py','js','ts','jsx','tsx','html','sh','bash','rb','go','java','c','cpp','rs','php','lua','kt','swift'].includes(ext);
                                             return (
-                                                <div key={bi} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-2.5 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl shadow-sm my-2 not-prose">
+                                                <div key={bi} className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 p-2.5 bg-[var(--bg-primary)] border border-[var(--border-color)] rounded-xl shadow-sm my-2 not-prose text-left">
                                                     <div className="flex items-center gap-2.5 min-w-0 flex-1">
                                                         <div className="w-9 h-9 rounded-lg bg-blue-500/10 flex items-center justify-center text-blue-500 flex-shrink-0">
                                                             <FileCode2 size={16} />
                                                         </div>
-                                                        <div className="flex flex-col min-w-0">
+                                                        <div className="flex flex-col min-w-0 text-left">
                                                             <span className="font-semibold text-[var(--text-primary)] text-xs truncate">{block.filename}</span>
                                                             <span className="text-[9px] text-[var(--text-secondary)] uppercase tracking-wider font-bold">{ext}</span>
                                                         </div>
@@ -1585,7 +1597,7 @@ const Workspace: React.FC = () => {
                         <div className="absolute left-2 bottom-2 z-20">
                             <Menu as="div" className="relative">
                                 <Menu.Button className="p-1.5 hover:bg-gray-200 dark:hover:bg-gray-700 rounded transition-colors"><Plus size={16}/></Menu.Button>
-                                <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100 translate-y-0" leaveTo="transform scale-95 opacity-0 translate-y-2">
+                                <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0 translate-y-2" enterTo="transform scale-100 opacity-100 translate-y-0" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0 translate-y-2">
                                     <Menu.Items className="absolute bottom-full left-0 mb-2 w-52 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl overflow-visible focus:outline-none z-[150] p-1">
                                         <Menu.Item>{({ active, close }) => (<button onClick={(e) => { e.preventDefault(); close(); setTimeout(() => document.getElementById('file-upload')?.click(), 100); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-secondary)] group flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><div className="flex items-center gap-2"><Paperclip size={12} /> Upload File</div></button>)}</Menu.Item>
                                         <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -1680,7 +1692,7 @@ const Workspace: React.FC = () => {
                             chatHistory.filter(c => c.project_id === activeProjectId).map(chat => (
                                 <div 
                                     key={chat.id} 
-                                    onClick={() => !isMultiSelect && loadConversation(chat.id)}
+                                    onClick={() => loadConversation(chat.id)}
                                     className="flex items-center justify-between p-3 rounded-xl hover:bg-[var(--bg-secondary)] transition-colors cursor-pointer group"
                                 >
                                     <span className={`text-sm text-[var(--text-primary)] font-medium ${chat.is_pinned ? 'text-blue-500' : ''}`}>{chat.is_pinned && '📌 '}{chat.title}</span>
