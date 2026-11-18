@@ -901,10 +901,10 @@ const Workspace: React.FC = () => {
                 {activeProjectId ? 'Project Chats' : 'Recents'}
               </span>
               
-              <Menu as="div" className="relative z-[9999]">
+              <Menu as="div" className="relative z-[99999]">
                 <Menu.Button className="p-1 text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-gray-500/10 rounded-md transition-colors outline-none"><Filter size={12} /></Menu.Button>
                 <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                  <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full sm:top-0 mt-2 sm:mt-0 sm:ml-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[10000]">
+                  <Menu.Items className="absolute left-0 sm:left-auto sm:right-0 top-full sm:top-0 mt-2 sm:mt-0 sm:mr-0 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none flex flex-col gap-0.5 z-[99999]">
                     
                     <Menu.Item>{({ active }) => (<button onClick={() => setIsMultiSelect(true)} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-[10px] transition-colors`}><CheckSquare size={12} /> Bulk Manage</button>)}</Menu.Item>
                     <div className="border-t border-[var(--border-color)] my-1"></div>
@@ -965,18 +965,6 @@ const Workspace: React.FC = () => {
                           setChatToMove(chat.id);
                           setIsSelectProjectOpen(true);
                       }}
-                      onTouchStart={(e) => {
-                          const timer = setTimeout(() => {
-                              setChatToMove(chat.id);
-                              setIsSelectProjectOpen(true);
-                          }, 600);
-                          (e.currentTarget as any)._longPressTimer = timer;
-                      }}
-                      onTouchEnd={(e) => {
-                          if ((e.currentTarget as any)._longPressTimer) {
-                              clearTimeout((e.currentTarget as any)._longPressTimer);
-                          }
-                      }}
                       className={`group flex items-center justify-between px-2 py-1.5 text-xs rounded-lg transition-colors cursor-pointer relative overflow-visible ${
                           currentConversationId === chat.id 
                               ? 'bg-blue-50 text-blue-600 dark:bg-blue-900/30'
@@ -995,16 +983,26 @@ const Workspace: React.FC = () => {
                               <button onClick={(e) => { e.stopPropagation(); setEditingChatId(null); }} className="p-0.5 text-gray-500 hover:bg-gray-200 rounded"><X size={10}/></button>
                           </div>
                       ) : (
-                          <span className={`flex-1 truncate ${chat.is_pinned ? 'font-medium text-blue-600 dark:text-blue-400' : ''}`}>{chat.is_pinned && '📌 '}{chat.title}</span>
+                          <span 
+                            onContextMenu={(e) => {
+                              e.preventDefault();
+                              e.stopPropagation();
+                              setChatToMove(chat.id);
+                              setIsSelectProjectOpen(true);
+                            }}
+                            className={`flex-1 truncate ${chat.is_pinned ? 'font-medium text-blue-600 dark:text-blue-400' : ''}`}
+                          >
+                            {chat.is_pinned && '📌 '}{chat.title}
+                          </span>
                       )}
                       {!isMultiSelect && editingChatId !== chat.id && (
-                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity`} onClick={e => e.stopPropagation()}>
+                          <div className={`flex-shrink-0 ml-1 flex items-center justify-center ${currentConversationId === chat.id ? 'opacity-100' : 'opacity-100 md:opacity-0 md:group-hover:opacity-100'} transition-opacity overflow-visible`} onClick={e => e.stopPropagation()}>
                               <Menu as="div" className="relative inline-block text-left overflow-visible">
                                   <Menu.Button className={`p-0.5 rounded transition-colors outline-none flex items-center justify-center ${currentConversationId === chat.id ? 'text-blue-600 hover:bg-blue-600/10' : 'text-[var(--text-secondary)] hover:bg-black/10'}`}>
                                       <MoreHorizontal size={14} />
                                   </Menu.Button>
                                   <Transition enter="transition duration-100 ease-out" enterFrom="transform scale-95 opacity-0" enterTo="transform scale-100 opacity-100" leave="transition duration-75 ease-out" leaveFrom="transform scale-100 opacity-100" leaveTo="transform scale-95 opacity-0">
-                                      <Menu.Items className="absolute right-0 sm:right-auto sm:left-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none z-[99999]">
+                                      <Menu.Items className="absolute right-0 top-full mt-1 w-48 rounded-xl bg-[var(--bg-secondary)] border border-[var(--border-color)] shadow-2xl p-1 focus:outline-none z-[99999]">
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); handleUpdateConversation(chat.id, { is_pinned: !chat.is_pinned }); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>{chat.is_pinned ? 'Unpin' : 'Pin'}</span><span className="text-[9px] text-[var(--text-secondary)]">P</span></button>}</Menu.Item>
                                           <Menu.Item>{({active}) => <button onClick={(e) => { e.stopPropagation(); setEditingChatId(chat.id); setEditTitle(chat.title); }} className={`${active ? 'bg-gray-500/5' : ''} text-[var(--text-primary)] flex w-full items-center justify-between rounded-md px-2 py-1.5 text-xs transition-colors`}><span>Rename</span><span className="text-[9px] text-[var(--text-secondary)]">R</span></button>}</Menu.Item>
                                           
@@ -1109,7 +1107,7 @@ const Workspace: React.FC = () => {
 
         {/* CONDITIONAL RENDER: CHAT UI */}
         {activeView === 'chat' && (
-          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FCFBFA] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
+          <div className={`flex-1 min-w-0 min-h-0 flex flex-col relative z-10 transition-all duration-300 ${messages.length > 0 ? 'bg-[#FFFFFF] dark:bg-[var(--bg-primary)]' : 'bg-[var(--bg-primary)]'}`}>
             
             {messages.length === 0 && (
               <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
@@ -1163,18 +1161,18 @@ const Workspace: React.FC = () => {
                   </div>
                 </div>
               ) : (
-                <div className="w-full max-w-[95%] sm:max-w-[85%] mx-auto flex flex-col gap-5 pb-4 fade-in">
+                <div className="w-full max-w-full mx-0 flex flex-col gap-5 pb-4 px-2 sm:px-6 fade-in">
                   {messages.map((msg, index) => (
-                    <div key={index} className={`group flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start'}`}>
+                    <div key={index} className={`group flex flex-col ${msg.role === 'user' ? 'items-end' : 'items-start w-full'}`}>
                       
-                      <div className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                      <div className={`flex w-full ${msg.role === 'user' ? 'justify-end' : 'justify-start items-start'}`}>
                           {msg.role === 'ai' && (
                           <div className="w-6 h-6 rounded-md flex items-center justify-center flex-shrink-0 mr-3 mt-1">
                               <img src={theme === 'dark' ? '/logo darkmode.png' : '/logo whitemode.png'} alt="AI" className="w-4 h-4 object-contain" onError={(e) => { e.currentTarget.style.display = 'none'; e.currentTarget.parentElement!.innerHTML = '<span class="text-[10px] font-serif font-bold">D</span>'; }} />
                           </div>
                           )}
                           
-                          <div className={`max-w-[95%] sm:max-w-[85%] min-w-0 overflow-hidden ${msg.role === 'user' ? 'bg-black/5 dark:bg-white/10 text-[var(--text-primary)] rounded-2xl rounded-tr-sm backdrop-blur-sm' : 'bg-transparent border border-[var(--border-color)] text-[var(--text-primary)] rounded-2xl rounded-tl-sm'}`}>
+                          <div className={`max-w-[95%] sm:max-w-[90%] min-w-0 overflow-hidden ${msg.role === 'user' ? 'bg-black/5 dark:bg-white/10 text-[var(--text-primary)] rounded-2xl rounded-tr-sm backdrop-blur-sm' : 'bg-transparent text-[var(--text-primary)] rounded-2xl rounded-tl-sm w-full'}`}>
                             
                             {msg.attachment && (
                               <div className="flex items-center gap-2 p-1.5 bg-blue-500/10 border border-blue-500/20 rounded mb-2">
@@ -1196,7 +1194,7 @@ const Workspace: React.FC = () => {
                                     <div className="text-sm leading-relaxed whitespace-pre-wrap px-4 py-2.5">{msg.content}</div>
                                 )
                             ) : (
-                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-4 text-left">
+                                <div className="flex flex-col gap-2 markdown-body text-sm py-2.5 px-0 text-left w-full">
                                     {parseMessageContent(msg.content).map((block: any, bi: number) => {
                                         if (block.type === 'text') {
                                             return (
